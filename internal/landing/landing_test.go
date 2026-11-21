@@ -1,6 +1,7 @@
 package landing
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -60,6 +61,12 @@ func TestNotLanding(t *testing.T) {
 	if Infer(noAlt, later, "") != nil {
 		t.Error("no altitude, no inference")
 	}
+	high := narita()
+	high.GS, high.Track = nil, nil
+	high.AltFt = f(3000)
+	if Infer(high, later, "") != nil {
+		t.Error("no speed and 3,000 ft over the field is not landing")
+	}
 	remote := Fix{T: t0, Lat: 30, Lon: -150, AltFt: f(400), GS: f(147), Track: f(330)}
 	if Infer(remote, later, "") != nil {
 		t.Error("no airport within reach")
@@ -97,5 +104,20 @@ func TestDestinationBreaksTheTie(t *testing.T) {
 	}
 	if l := Infer(fix, later, "KSFO"); l == nil || l.Airport.ICAO != "KSFO" {
 		t.Errorf("destination KSFO: %+v", l)
+	}
+}
+
+// B-LRD's CX734 into Hong Kong: the last fix was 3 nm out, 25 ft below the field, and gave no speed or track.
+func TestLastFixWithNoSpeed(t *testing.T) {
+	fix := Fix{T: t0, Lat: 22.318, Lon: 113.872, AltFt: f(-25)}
+	if l := Infer(fix, t0.Add(30*time.Second), ""); l != nil {
+		t.Errorf("only seconds from the airport: %+v", l)
+	}
+	l := Infer(fix, t0.Add(10*time.Minute), "")
+	if l == nil || l.Airport.ICAO != "VHHH" {
+		t.Fatalf("not landed at VHHH: %+v", l)
+	}
+	if !strings.Contains(l.Basis, "speed not reported") {
+		t.Errorf("basis = %q", l.Basis)
 	}
 }

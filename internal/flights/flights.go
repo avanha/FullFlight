@@ -84,6 +84,7 @@ const (
 	unseenApproachGap = time.Hour
 	unseenApproachNM  = 8.0
 	unseenApproachFt  = 2000.0
+	closeAirportsNM   = 2.5    // how much farther than the nearest an airport may be and still be taken for the one the aircraft left from
 	onFinalFt         = 3000.0 // a single fix this low and this close (onFinalNM) is an approach, with no earlier fix to show it descending
 	onFinalNM         = 3.0
 	approachKt        = 150.0 // for the time left to touchdown from the last fix of an approach
@@ -1112,7 +1113,7 @@ func unseenStops(fixes []store.AirFix) []unseenStop {
 		if !climbing || len(hits) == 0 {
 			continue
 		}
-		a := hits[0]
+		a := lastApproached(prev, hits)
 		away := geo.DistNM(prev.Lat, prev.Lon, a.Lat, a.Lon)
 		land := prev.T.Add(time.Duration(away / UnseenCruiseKt * float64(time.Hour))) // (a stop shorter than StopoverMin does not split anything)
 		switch {
@@ -1127,6 +1128,23 @@ func unseenStops(fixes []store.AirFix) []unseenStop {
 		out = append(out, unseenStop{store.GroundStop{Land: land, Depart: f.T}, a.ICAO})
 	}
 	return out
+}
+
+// lastApproached picks, among the airports near a climb-out fix, the one the aircraft had last been coming in to: where two lie close
+// together (Changi and Changi Air Base East are a mile apart) a first fix a little way out can be nearer the wrong one, but the stop is
+// where the flight before it ended. An airport much farther than the nearest is not a candidate, and with no fix before it near one of
+// them the nearest wins.
+func lastApproached(prev store.AirFix, hits []airports.Hit) airports.Hit {
+	best, bestD := hits[0], unseenApproachNM+1
+	for _, h := range hits {
+		if h.DistNM > hits[0].DistNM+closeAirportsNM {
+			break // (hits are nearest first)
+		}
+		if d := geo.DistNM(prev.Lat, prev.Lon, h.Lat, h.Lon); d <= unseenApproachNM && d < bestD {
+			best, bestD = h, d
+		}
+	}
+	return best
 }
 
 // approach reports whether fixes[i], away nm from the airport, was an aircraft coming in to it: in the air, low, close, and lower than

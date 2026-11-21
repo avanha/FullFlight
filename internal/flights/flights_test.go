@@ -1186,3 +1186,29 @@ func TestAnApproachThatWentSilentLandedAtThatAirport(t *testing.T) {
 		t.Errorf("a fix 40 minutes later: it may have gone around, and the silence proves nothing: %+v", sg)
 	}
 }
+
+// B-LRM's CX734 left Singapore on 19 November. Its first fix, 4 nm south of the airport at 3,050 ft, was nearer to Changi Air Base East
+// (WSAC) than to Changi (WSSS), but the flight before it had come in to WSSS and gone quiet, so that is where it left from.
+func TestAnUnseenStopIsWhereTheFlightBeforeCameIn(t *testing.T) {
+	build := func() Segment {
+		r := newRig(t)
+		r.said(at(0, 4, 0), "CX739")
+		r.air(at(0, 7, 30), "CPA739", 2.30, 104.14, 26000, false)
+		r.air(at(0, 7, 52), "CPA739", 1.4462, 104.0185, 4000, false)
+		r.air(at(0, 7, 54), "CPA739", 1.3862, 103.9931, 2200, false)
+		r.said(at(0, 9, 20), "CX734")
+		r.air(at(0, 9, 21).Add(53*time.Second), "CPA734", 1.2789, 103.9915, 3050, false)
+		r.air(at(0, 9, 22).Add(5*time.Second), "CPA734", 1.2746, 104.0002, 3350, false)
+		r.air(at(0, 9, 30), "CPA734", 1.9, 103.9, 17650, false)
+		for _, sg := range r.segments() {
+			if sg.Flight == "CX734" {
+				return sg
+			}
+		}
+		t.Fatalf("no CX734")
+		return Segment{}
+	}
+	if sg := build(); sg.From != "WSSS" || !sg.FromSeen {
+		t.Errorf("came in to Changi, left from Changi: %+v", sg)
+	}
+}

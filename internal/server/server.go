@@ -609,11 +609,29 @@ func (s *Server) recentFlights(hex string, now time.Time) []flights.Segment {
 	if err != nil {
 		segs = nil
 	}
+	segs = s.withLanding(hex, segs)
 	if s.flightCache == nil {
 		s.flightCache = map[string]cachedFlights{}
 	}
 	s.flightCache[hex] = cachedFlights{now, stamp, segs}
 	return segs
+}
+
+// withLanding gives the aircraft's newest flight the airport it is inferred to have landed at (see landing) as its destination, when
+// nothing else named one: the flight's own fixes cannot show it, because the silence after them is the evidence. A flight that is
+// itself waiting for its next leg (the landing says so) is not touched.
+func (s *Server) withLanding(hex string, segs []flights.Segment) []flights.Segment {
+	n := len(segs)
+	if n == 0 || segs[n-1].To != "" || segs[n-1].Pending {
+		return segs
+	}
+	l := s.landing(hex, "", segs)
+	if l == nil || l.Next != "" {
+		return segs
+	}
+	out := append([]flights.Segment(nil), segs...)
+	out[n-1].To, out[n-1].ToSeen = l.Code, true
+	return out
 }
 
 // lastFlightFor is the aircraft's newest identified flight in the last few days (else its newest flight of any kind), or nil.
@@ -1125,6 +1143,7 @@ func (s *Server) flights(w http.ResponseWriter, r *http.Request) {
 		fail(w, 500, err.Error())
 		return
 	}
+	segs = s.withLanding(hex, segs)
 	out := make([]flightSegJSON, 0, len(segs))
 	for _, sg := range segs {
 		out = append(out, toFlightJSON(sg))

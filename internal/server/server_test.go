@@ -1007,6 +1007,50 @@ func TestLandingAndTheRouteFromPositionReports(t *testing.T) {
 	}
 }
 
+// B-LRD's CX734 into Hong Kong: ADS-B lost it 3 nm out at 25 ft below the field, and that last fix had no speed or track. It still
+// landed there, and the flight's destination, which no message gave, is the airport it landed at.
+func TestALandingWithNoSpeedGivesTheFlightItsDestination(t *testing.T) {
+	st, _ := store.Open(":memory:")
+	defer st.Close()
+	f := func(v float64) *float64 { return &v }
+	last := time.Date(2026, 11, 21, 12, 54, 51, 0, time.UTC)
+	fix := func(t time.Time, lat, lon float64, alt, gs *float64, ground bool) {
+		st.AddPosition(store.Position{Hex: "780AA4", T: t, Lat: lat, Lon: lon, AltFt: alt, GS: gs, OnGround: ground, Callsign: "CPA734", Source: "adsb.fi"})
+	}
+	fix(last.Add(-3*time.Hour-20*time.Minute), 1.3502, 103.994, f(0), f(5), true)
+	fix(last.Add(-3*time.Hour), 1.378, 104.005, f(1900), f(161), false)
+	fix(last.Add(-2*time.Hour), 10.0, 108.0, f(35000), f(480), false)
+	fix(last.Add(-9*time.Minute), 22.0, 113.988, f(6125), f(276), false)
+	fix(last.Add(-80*time.Second), 22.304, 113.828, f(800), f(139), false)
+	fix(last, 22.318, 113.872, f(-25), nil, false)
+	e, _ := watchlist.Parse("tail:B-LRD", last.Add(-4*time.Hour), time.Time{})
+	e.Hex = "780AA4"
+	st.AddWatch(e)
+	ts := httptest.NewServer((&Server{Store: st, Now: func() time.Time { return last.Add(10 * time.Minute) }}).Handler())
+	defer ts.Close()
+	_, body := do(t, "GET", ts.URL+"/api/watches", "")
+	var ws []struct {
+		Route *struct {
+			From, To string
+			ToSeen   bool `json:"to_seen"`
+		}
+		Landing *struct{ Code, Basis string }
+	}
+	if err := json.Unmarshal([]byte(body), &ws); err != nil || len(ws) != 1 {
+		t.Fatalf("%v: %s", err, body)
+	}
+	if ws[0].Landing == nil || ws[0].Landing.Code != "VHHH" || !strings.Contains(ws[0].Landing.Basis, "speed not reported") {
+		t.Errorf("landing = %+v", ws[0].Landing)
+	}
+	if ws[0].Route == nil || ws[0].Route.From != "WSSS" || ws[0].Route.To != "VHHH" || !ws[0].Route.ToSeen {
+		t.Errorf("route = %+v", ws[0].Route)
+	}
+	_, body = do(t, "GET", ts.URL+"/api/flights/780AA4?hours=24", "")
+	if !strings.Contains(body, `"to":"VHHH"`) {
+		t.Errorf("flights: %s", body)
+	}
+}
+
 // The sidebar's route and flight are those of the aircraft's newest flight, the same flights the map lists: an origin no report gave
 // but ADS-B saw is shown as seen, the next flight a message announces shows before it has a position, and the route of the flight
 // before is not carried over to the next.

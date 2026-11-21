@@ -496,7 +496,8 @@ on the ground between them, the flight is cut there. When it saw nothing of the 
 climb-out ten hours after the last fix near Sydney, the climb-out is the evidence: a fix at least three hours after the one
 before, below 6,000 ft and climbing, within 8 nm of an airport that the earlier fix was over 40 nm from, and with the time to have
 got there at 450 kt. The flight is then two: the first keeps the route its messages gave (YSSY to WSSS), and the second, which
-has none, gets its origin from the airport it was seen leaving, shown with a tilde (`WSSS~`). A route entered by hand replaces a
+has none, gets its origin from the airport it was seen leaving, shown with a tilde (`WSSS~`). Where two airports lie close together (Changi
+and Changi Air Base East are a mile apart) the one the flight before had been coming in to wins, if it is within 2.5 nm of the nearest. A route entered by hand replaces a
 seen origin. The same holds when the fix before was the approach itself (low, within 8 nm, descending, as the backfill can supply) and
 nothing was heard for an hour or more: it landed, and the climb-out from that airport is the next flight. Where there is no
 such climb-out (an aircraft last seen circling near the airport, or first seen at cruise height) the flight is left whole.
@@ -528,8 +529,8 @@ A flight whose messages gave no destination, whose last fix is ADS-B on the grou
 the air, ended there. So did one whose last fix was an approach (in the air within 8 nm of an airport, low, and lower than a fix in
 the ten minutes before, or below 3,000 ft within 3 nm) with nothing heard for the hour after it: many arrivals drop out of coverage on
 final (CX174 into Hong Kong, last heard 4 nm out at 650 ft, then nothing for three and a half hours). A last fix that came without an
-altitude takes the one before it, if that is within a minute. The newest flight has no later fix to show the silence, and is left to
-the landing inference below. Failing both, a flight followed by another leg after a stop went to where that leg began. The route shows
+altitude takes the one before it, if that is within a minute. The newest flight has no later fix to show the silence: the server's
+landing inference (below) gives it the airport it landed at as its destination, when no message named one. Failing both, a flight followed by another leg after a stop went to where that leg began. The route shows
 it with a tilde (`KDEN~`). This is how the first leg of a flight number reused on the way back (AS421 Seattle to Denver, then
 Denver to Seattle) gets its destination. A route entered by hand replaces it, and a message that names a destination wins.
 
@@ -1148,7 +1149,9 @@ aircraft on past the runway. So the server infers a landing, with or without a k
 - the newest position the aircraft has, from any source, is airborne and under 5,000 ft and 250 kt, or on the ground;
 - an airport (large, medium or with an IATA code) is within 15 nm and, if the track is known, within 60 degrees of it (a known
   destination wins when several are near); and
-- the time to reach it at the fix's speed, plus a minute for a late fix, has passed.
+- the time to reach it at the fix's speed, plus a minute for a late fix, has passed. A fix that gave no speed (B-LRD's CX734 into Hong
+  Kong: 3 nm out, 25 ft below the field, no speed or track) counts only if it is within 1,500 ft of the field, and is taken at 140 kt
+  for the time left.
 
 The watch then carries `landing` (airport, estimated touchdown, the evidence); the plane turns green (with no badge: its tooltip says whether it landed or is the next flight waiting), the
 projection is not drawn, and the sidebar and hover say `landed RJAA ~03:26:44Z`. A newer position of any kind clears it. It is an

@@ -28,8 +28,13 @@ const (
 	AheadDeg = 60.0
 	// Margin is how long after the estimated touchdown we wait for a fix before saying it has landed.
 	Margin = time.Minute
+	// NoSpeedHeightFt is the highest above the field a fix with no ground speed may be: without a speed, only one right down on the
+	// airport is taken for a landing (B-LRD's CX734 into Hong Kong: last heard 3 nm out at 25 ft below the field, with no speed or track).
+	NoSpeedHeightFt = 1500.0
 	// taxiGS is the speed under which an aircraft is taken to be on the ground already.
 	taxiGS = 60.0
+	// approachGS is the speed taken for a fix that gave none, for the time left to the airport.
+	approachGS = 140.0
 )
 
 // Fix is the aircraft's newest position.
@@ -76,13 +81,13 @@ func Infer(f Fix, now time.Time, dest string) *Landing {
 		h := hits[0]
 		return &Landing{h.Airport, h.DistNM, f.T, fmt.Sprintf("last fix on the ground, %.1f nm from %s", h.DistNM, code(h.Airport))}
 	}
-	if f.AltFt == nil || f.GS == nil || *f.GS > MaxGS {
+	if f.AltFt == nil || (f.GS != nil && *f.GS > MaxGS) {
 		return nil
 	}
 	var best *airports.Hit
 	for i := range hits {
 		h := &hits[i]
-		if height(*f.AltFt, h.Airport) > MaxHeightFt {
+		if height(*f.AltFt, h.Airport) > MaxHeightFt || (f.GS == nil && height(*f.AltFt, h.Airport) > NoSpeedHeightFt) {
 			continue // too high above this airport to be landing at it
 		}
 		if f.Track != nil && angleDiff(bearing(f.Lat, f.Lon, h.Lat, h.Lon), *f.Track) > AheadDeg && h.DistNM > 1 {
@@ -100,9 +105,12 @@ func Infer(f Fix, now time.Time, dest string) *Landing {
 		return nil
 	}
 	// The time it would have taken to get there.
-	eta := time.Duration(0)
-	if *f.GS >= taxiGS {
-		eta = time.Duration(best.DistNM / *f.GS * float64(time.Hour))
+	eta, gs := time.Duration(0), approachGS
+	if f.GS != nil {
+		gs = *f.GS
+	}
+	if gs >= taxiGS {
+		eta = time.Duration(best.DistNM / gs * float64(time.Hour))
 	}
 	at := f.T.Add(eta)
 	if now.Before(at.Add(Margin)) {
@@ -112,7 +120,12 @@ func Infer(f Fix, now time.Time, dest string) *Landing {
 	if best.HasElev {
 		basis += fmt.Sprintf(" (%.0f above the field)", height(*f.AltFt, best.Airport))
 	}
-	basis += fmt.Sprintf(", %.0f kt, %.1f nm from %s", *f.GS, best.DistNM, code(best.Airport))
+	if f.GS != nil {
+		basis += fmt.Sprintf(", %.0f kt", *f.GS)
+	} else {
+		basis += ", speed not reported"
+	}
+	basis += fmt.Sprintf(", %.1f nm from %s", best.DistNM, code(best.Airport))
 	if f.VRate != nil && *f.VRate < -200 {
 		basis += fmt.Sprintf(", descending %.0f ft/min", -*f.VRate)
 	}
