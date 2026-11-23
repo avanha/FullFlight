@@ -1212,3 +1212,101 @@ func TestAnUnseenStopIsWhereTheFlightBeforeCameIn(t *testing.T) {
 		t.Errorf("came in to Changi, left from Changi: %+v", sg)
 	}
 }
+
+// Alaska flies Anchorage to Prudhoe Bay and back as AS55 both ways, and ADS-B saw neither the landing nor the take-off at the far
+// end. The route reports turning round, with two hours between, are the stop.
+func TestRouteReportsTurningRoundSplitAFlightOfOneNumber(t *testing.T) {
+	r := newRig(t)
+	r.said(at(0, 15, 40), "AS55")
+	r.air(at(0, 15, 55), "ASA55", 61.35, -150.15, 12000, false)
+	r.air(at(0, 16, 40), "ASA55", 66.7, -149.1, 38000, false)
+	r.route(at(0, 15, 56), "PANC", "PASC")
+	r.route(at(0, 16, 20), "PANC", "PASC")
+	r.said(at(0, 18, 50), "AS55")
+	r.route(at(0, 18, 52), "PASC", "PANC")
+	r.route(at(0, 19, 20), "PASC", "PANC")
+	r.air(at(0, 18, 52), "ASA55", 66.6, -149.4, 39000, false)
+	r.air(at(0, 19, 40), "ASA55", 61.3, -150.07, 2550, false)
+	segs := r.segments()
+	if len(segs) != 2 || segs[0].From != "PANC" || segs[0].To != "PASC" || segs[1].From != "PASC" || segs[1].To != "PANC" {
+		t.Fatalf("want PANC>PASC then PASC>PANC: %+v", segs)
+	}
+	// A short wait, or a lone report the other way, is not a stop.
+	r = newRig(t)
+	r.said(at(0, 15, 40), "AS55")
+	r.route(at(0, 15, 56), "PANC", "PASC")
+	r.route(at(0, 16, 20), "PANC", "PASC")
+	r.route(at(0, 16, 40), "PASC", "PANC")
+	r.route(at(0, 17, 0), "PASC", "PANC")
+	r.air(at(0, 15, 55), "ASA55", 61.35, -150.15, 12000, false)
+	r.air(at(0, 17, 0), "ASA55", 66.7, -149.1, 38000, false)
+	if segs := r.segments(); len(segs) != 1 {
+		t.Errorf("20 minutes between the reports is not a stop: %+v", segs)
+	}
+}
+
+// SQ7293 came in to Melbourne and left again three hours later, and only ADS-C reports, a quarter of an hour apart, saw either: one on
+// the way down at 15,000 ft, one at 1,300 ft three nautical miles from Tullamarine (and nearer Essendon), one at 700 ft on the
+// way up. It landed at Tullamarine, not Essendon, and the flight after it left from there.
+func TestAnUnseenStopWithReportsAQuarterOfAnHourApart(t *testing.T) {
+	r := newRig(t)
+	r.said(at(0, 21, 50), "SQ7293")
+	r.air(at(0, 22, 14), "SIA7293", -38.34, 147.24, 40008, false)
+	r.air(at(0, 22, 29), "SIA7293", -38.091, 145.694, 15652, false)
+	r.air(at(0, 22, 43), "SIA7293", -37.733, 144.850, 1308, false)
+	r.said(at(1, 1, 50), "SQ7293")
+	r.air(at(1, 2, 1), "SIA7293", -37.655, 144.835, 676, false)
+	r.air(at(1, 2, 13), "SIA7293", -36.89, 144.056, 22460, false)
+	segs := r.segments()
+	if len(segs) != 2 || segs[0].To != "YMML" || !segs[0].ToSeen || segs[1].From != "YMML" || !segs[1].FromSeen {
+		t.Errorf("want one flight into Melbourne and one out of it: %+v", segs)
+	}
+}
+
+// SQ7963 flew Dallas to Anchorage and on to Hong Kong under one number, and the reports for the second leg began just after it landed:
+// the first leg is Dallas to Anchorage, not the route most of its reports named.
+func TestRouteReportsThatGoOnFromWhereTheLastEndedSplitAFlight(t *testing.T) {
+	r := newRig(t)
+	r.said(at(0, 1, 20), "SQ7963")
+	r.route(at(0, 1, 21), "KDFW", "PANC")
+	r.route(at(0, 1, 40), "KDFW", "PANC")
+	r.air(at(0, 1, 35), "SIA7963", 33.28, -98.5, 33284, false)
+	r.air(at(0, 7, 8), "SIA7963", 60.26, -145.72, 39996, false)
+	r.air(at(0, 9, 25), "SIA7963", 61.2, -150.01, 616, false)
+	r.said(at(0, 9, 26), "SQ7963")
+	for m := 26; m < 50; m += 3 {
+		r.route(at(0, 9, m), "PANC", "VHHH")
+	}
+	segs := r.segments()
+	if len(segs) != 2 || segs[0].From != "KDFW" || segs[0].To != "PANC" || segs[1].From != "PANC" || segs[1].To != "VHHH" {
+		t.Fatalf("want KDFW>PANC then PANC>VHHH: %+v", segs)
+	}
+}
+
+// CX624 landed at Hong Kong, and three hours later CX739 was first heard at 8,400 ft, fourteen miles east of it and climbing: too high
+// and too far for a climb-out, but it left Hong Kong, where the flight before had come in.
+func TestAFlightFirstHeardClimbingFarFromWhereTheLastLanded(t *testing.T) {
+	r := newRig(t)
+	r.said(at(0, 0, 0), "CX624")
+	r.air(at(0, 0, 30), "CPA624", 22.255, 113.771, 1800, false)
+	r.air(at(0, 0, 39), "CPA624", 22.28, 113.847, 725, false)
+	r.air(at(0, 0, 40), "CPA624", 22.293, 113.888, 0, false)
+	r.said(at(0, 3, 50), "CX739")
+	r.air(at(0, 3, 54), "CPA739", 22.218, 114.086, 8400, false)
+	r.air(at(0, 3, 55), "CPA739", 22.066, 114.125, 12175, false)
+	segs := r.segments()
+	if len(segs) != 2 || segs[0].To != "VHHH" || segs[1].From != "VHHH" || !segs[1].FromSeen {
+		t.Fatalf("want CX739 to leave Hong Kong: %+v", segs)
+	}
+	// high and far, with no approach before it, proves nothing
+	r = newRig(t)
+	r.said(at(0, 3, 50), "CX739")
+	r.air(at(0, 0, 30), "CPA739", 30, 100, 36000, false)
+	r.air(at(0, 3, 54), "CPA739", 22.218, 114.086, 8400, false)
+	r.air(at(0, 3, 55), "CPA739", 22.066, 114.125, 12175, false)
+	for _, sg := range r.segments() {
+		if sg.FromSeen {
+			t.Errorf("no approach, no origin: %+v", sg)
+		}
+	}
+}

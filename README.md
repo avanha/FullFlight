@@ -95,7 +95,7 @@ Then:
   [Details](docs/details.md#the-flights-selector)
 - **Broken flights** are joined across a long silence when the speeds fit, and you can join or split by hand.
   [Details](docs/details.md#a-flight-that-broke-in-two)
-- **Stops ADS-B never saw** are found from a climb-out near an airport; the origin it gives is marked `~`.
+- **Stops ADS-B never saw** are found from a climb-out near an airport (the origin it gives is marked `~`), or from route reports that change route with a long wait between (out and back, or on to a third airport, under one number).
   [Stop never seen](docs/details.md#a-stop-ads-b-never-saw) · [Seen taking off](docs/details.md#seen-taking-off)
 - **Next-flight chatter** (messages about the following flight sent mid-flight) is set aside.
   [Details](docs/details.md#next-flight-chatter)

@@ -506,6 +506,22 @@ The next fix may also be on the ground instead of a climb-out: an arrival heard 
 ADS-B at the gate, an hour or more later, within 4 nm of the same airport. That is a landing too, and the piece before it is never
 joined to the flight after it, even when it has no number of its own (N956AK's AS485 into Seattle and the AS421 that left it).
 Where fixes are sparse, one fix below 3,000 ft and within 3 nm of the airport counts as an approach without an earlier, higher one.
+A flight first heard some way out can still have left from that airport: where the fix before the silence was the approach, a first fix up to 15,000 ft
+and 25 nm out that is climbing (2,000 ft within a quarter of an hour) is the climb-out of the airport the aircraft had come in to (CX739 first heard at
+8,400 ft fourteen miles east of Hong Kong, three hours after CX624 landed there).
+
+A piece no sighting named, and more than two hours from the flight it belongs to, is joined to it when airframes.io tagged its messages with that
+flight's number alone and the aircraft flew through the silence (airborne and high at both ends, at the speed it was measured flying): the last of an
+approach after a long stretch with no ADS-C report (SQ7976 into Dallas).
+
+Where the legs go out and back under one number and out of coverage at the far end (Alaska's AS55 flies Anchorage to Prudhoe Bay and back, both
+reported as AS55), the route reports are the evidence: two or more of one route, then two or more of the opposite, with at least
+45 minutes between the last of the first and the first of the second, are a stop at the far airport, and the flight is cut between them. The same holds for a flight that goes on from there to a third airport
+(SQ7963 from Dallas to Anchorage, then Anchorage to Hong Kong, each with its reports): the cut is at the first report of the second route, and the
+first leg takes none of that route's reports for its own. A report that reached us over two hours after it says it happened
+is left out: its time was a guess.
+A flight that ends at a stop found from the fixes takes the stop's airport as its destination when its last fix was nearer another airport close
+by (Essendon for Tullamarine); the fixes before an approach and after a take-off may be up to a quarter of an hour apart, as ADS-C reports are.
 
 ### A number only airframes.io gave
 
@@ -844,6 +860,9 @@ times in them join the evidence for a flight's route and departure.
   the flight and the route, and each item: its class (cockpit or cabin), the component, the system, the time and the code, with what
   the flight deck is told where it is told anything (`CDS CAPT MFD DU FAULT`). One line says the first and how many more. Listed as
   `maintenance_report`.
+- **Singapore Airlines system reports** (`/SKYSWSQ.` then `A RPT14 PG1  L-ECS AIR SUP SYS AUTO` and `B 9V-SFQ 21NOV26 1926 SIA7293 NZAA/YMML ...`, label
+  `H1`) give the registration, the date and time, the flight and the route, so they tell us the route the flight was flying. A report with
+  one airport and no route is not read as one. The rows of numbers after the header stay in the message text.
 - **Cathay Pacific weather requests** (label `5U`, `M71ACX0198YBBN YBTL YBCS WABB-SA`): the message number, the flight, the airports, and the
   product: `SA` a METAR, `FT` a TAF. Listed as `Weather request (METAR) for YBBN, YBTL, YBCS, WABB`, and marked on the map like Qantas's.
 - **A320 family ACMS reports** (label `H1`, American and United A321s: `A321,050415,1,1,TB000000/REP001,00,00,4/CCN900UW,NOV01,125824,KCLT,KBOS,0436/...`):

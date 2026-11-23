@@ -73,11 +73,15 @@ const (
 	// Stops ADS-B never saw: a fix this long after the one before, climbing out of an airport far from where the aircraft was, shows
 	// it landed and took off again between them (QF1 from Sydney to Singapore and on to London, with ADS-B only for the second).
 	// It had time to get there at UnseenCruiseKt, with StopoverMin to spare.
-	UnseenStopGap  = 3 * time.Hour
-	UnseenCruiseKt = 450.0
-	unseenNearNM   = 8.0  // how close to an airport the climb-out fix is
-	unseenFromNM   = 40.0 // how far the fix before it was from that airport
-	unseenClimbFt  = 6000.0
+	UnseenStopGap    = 3 * time.Hour
+	UnseenCruiseKt   = 450.0
+	unseenNearNM     = 8.0  // how close to an airport the climb-out fix is
+	unseenFromNM     = 40.0 // how far the fix before it was from that airport
+	unseenClimbFt    = 6000.0
+	unseenFarClimbFt = 15000.0 // the first fix after an approach may be this high...
+	unseenFarClimbNM = 25.0    // ...and this far from it, if it is climbing
+	// ...and a climb after it, or a descent before an approach fix, is looked for within this long: ADS-C reports can be a quarter of an hour apart.
+	fixSpacing = 15 * time.Minute
 	// ...or the fix before it was an approach to that airport (low, close and descending) and the silence after it lasted this long:
 	// it landed, and nothing it did in the next hour would be circling (QF1 at Singapore: down to 1,600 ft six miles out, then nothing
 	// for two hours and thirty-nine minutes, then the climb-out).
@@ -391,9 +395,23 @@ func segments(st *store.Store, hexAddr string, since, until time.Time, tr *trace
 		stops = append(stops, u.GroundStop)
 		tr.note("stops", "unseen-stop", u.Land, u.Depart, "a stop at %s that no fix showed: the fix at %s is low and next to it, on the ground or climbing, long after one far away or one on the way in", u.Airport, u.Depart.Format("15:04:05"))
 	}
-	segs = splitAtStopovers(segs, stops, ev, posTimes, tr)
+	// The route the aircraft reported (step 6) can show a stop too: reports of A to B, then of B to A, with a long wait between.
+	routes, err := st.RouteReports(hexAddr, since.Add(-RouteSlack), until.Add(RouteSlack))
+	if err != nil {
+		return nil, err
+	}
+	cuts := make([]cutStop, len(stops))
+	for i, st := range stops {
+		cuts[i] = cutStop{GroundStop: st}
+	}
+	for _, u := range turnarounds(routes) {
+		stops = append(stops, u.GroundStop)
+		cuts = append(cuts, cutStop{u.GroundStop, u.Depart})
+		tr.note("stops", "turnaround", u.Land, u.Depart, "routes reported %s to %s up to %s, then %s to %s from %s: a stop at %s that ADS-B did not show", u.Back, u.Airport, u.Land.Format("15:04:05"), u.Airport, u.Onward, u.Depart.Format("15:04:05"), u.Airport)
+	}
+	segs = splitAtStopovers(segs, cuts, ev, posTimes, tr)
 	// A stop that falls between two pieces, not inside one, divides them as surely: they are never one flight.
-	for _, u := range unseen {
+	for _, u := range stops {
 		for i := 0; i+1 < len(segs); i++ {
 			if !segs[i].End.After(u.Land) && !segs[i+1].Start.Before(u.Land) && u.Depart.Sub(u.Land) >= StopoverMin {
 				segs[i].stopAfter = true
@@ -402,10 +420,6 @@ func segments(st *store.Store, hexAddr string, since, until time.Time, tr *trace
 	}
 
 	// 6. the route the aircraft reported; pieces of one flight that share it are joined
-	routes, err := st.RouteReports(hexAddr, since.Add(-RouteSlack), until.Add(RouteSlack))
-	if err != nil {
-		return nil, err
-	}
 	// A report belongs to the flight it happened during. One that reached us long after (an A350 keeps its reports and delivers them
 	// later) counts for the flight it arrived in only if no flight of ours holds the moment it happened.
 	holds := func(s Segment, t time.Time) bool {
@@ -421,6 +435,10 @@ func segments(st *store.Store, hexAddr string, since, until time.Time, tr *trace
 					break
 				}
 			}
+			// A flight the aircraft stopped after has nothing from the leg that followed: its reports just past the end are that leg's.
+			if s.stopAfter && r.T.After(s.End) {
+				continue
+			}
 			if holds(*s, r.T) || (!happened && holds(*s, r.Rx)) {
 				mine = append(mine, r)
 			}
@@ -433,10 +451,39 @@ func segments(st *store.Store, hexAddr string, since, until time.Time, tr *trace
 	for i := range segs {
 		setRoute(&segs[i])
 	}
+	// A piece no sighting named, further than AdoptWithin from the numbered flight it belongs to (the last of its approach, after a quiet
+	// stretch of ADS-C), is that flight's if airframes.io tagged its messages with that number alone and the aircraft flew through the
+	// silence between them (see bridgeable).
+	taggedBridge := func(a, b Segment) bool {
+		if a.Identified == b.Identified || a.stopAfter || b.End.Sub(a.Start) > BridgeMaxFlight {
+			return false
+		}
+		gap := b.Start.Sub(a.End)
+		if gap <= AdoptWithin || gap > BridgeMaxGap {
+			return false
+		}
+		named, loose := a, b
+		if b.Identified {
+			named, loose = b, a
+		}
+		if loose.From != "" || loose.To != "" {
+			return false
+		}
+		id, _, ok := taggedFlight(st, hexAddr, loose.Start, loose.End)
+		want, wok := parse(named.Flight)
+		if !ok || !wok || !same(id, want) || unreadableCallsign(ev, loose.Start, loose.End) != "" {
+			return false
+		}
+		kt, refs, ok := bridgeable(fixes, a.Start, a.End, b.Start, b.End)
+		if ok {
+			tr.note("route", "tag-bridge", a.End, b.Start, "%s: an unnumbered piece %v from the flight, tagged with its number, joined: airborne at both ends, %.0f kt between the fixes, against %.0f kt before and %.0f kt after", named.Flight, gap.Round(time.Minute), kt, refs[0], refs[1])
+		}
+		return ok
+	}
 	for merged := true; merged; {
 		merged = false
 		for i := 0; i+1 < len(segs); i++ {
-			if a, b := segs[i], segs[i+1]; joinable(a, b) {
+			if a, b := segs[i], segs[i+1]; joinable(a, b) || taggedBridge(a, b) {
 				tr.note("route", "join", a.Start, b.End, "%s: two pieces joined, %s", firstNonEmpty(a.Flight, b.Flight, "unnumbered"), joinReason(a, b))
 				segs[i] = join(a, b)
 				setRoute(&segs[i])
@@ -477,7 +524,10 @@ func segments(st *store.Store, hexAddr string, since, until time.Time, tr *trace
 		if sg.To != "" {
 			continue
 		}
-		if a, ok := landedAt(fixes, sg.Start, sg.End); ok {
+		if a, ok := stoppedAt(unseen, *sg); ok {
+			sg.To, sg.ToSeen = a, true
+			tr.note("route", "seen-destination", sg.Start, sg.End, "destination %s taken from the stop that the climb-out after it showed", a)
+		} else if a, ok := landedAt(fixes, sg.Start, sg.End); ok {
 			sg.To, sg.ToSeen = a, true
 			tr.note("route", "seen-destination", sg.Start, sg.End, "destination %s taken from ADS-B seeing it land there", a)
 		} else if sg.stopAfter && i+1 < len(segs) && segs[i+1].From != "" {
@@ -574,11 +624,18 @@ func taggedFlight(st *store.Store, hexAddr string, from, to time.Time) (id ident
 	return id, len(tags), true
 }
 
+// cutStop is a stop with where to cut a flight that holds it: the middle of the stop unless cut says otherwise (a stop known only from the
+// route reports starts at an unknown time, and the first report of the next route is the first thing that belongs to the next leg).
+type cutStop struct {
+	store.GroundStop
+	cut time.Time
+}
+
 // splitAtStopovers cuts a flight in two where ADS-B saw the aircraft sit on the ground for StopoverMin or more, between
 // its landing and its next departure. The cut is the middle of the stop: what was sighted before it ends the first
 // leg and what was sighted after it starts the second, so the paperwork for the next leg (its clearance, its schedule)
 // belongs to that leg and the arrival's chatter to the one before.
-func splitAtStopovers(segs []Segment, stops []store.GroundStop, ev []store.Evidence, posTimes []time.Time, tr *trace) []Segment {
+func splitAtStopovers(segs []Segment, stops []cutStop, ev []store.Evidence, posTimes []time.Time, tr *trace) []Segment {
 	for _, stop := range stops {
 		if stop.Depart.Sub(stop.Land) < StopoverMin {
 			continue
@@ -588,6 +645,9 @@ func splitAtStopovers(segs []Segment, stops []store.GroundStop, ev []store.Evide
 				continue
 			}
 			cut := stop.Land.Add(stop.Depart.Sub(stop.Land) / 2)
+			if !stop.cut.IsZero() {
+				cut = stop.cut.Add(-time.Second)
+			}
 			var lastBefore, firstAfter time.Time
 			consider := func(t time.Time) {
 				if t.Before(sg.Start) || t.After(sg.End) {
@@ -954,6 +1014,36 @@ func insideAnother(w store.Evidence, strong []store.Evidence) bool {
 // the average over the silence is within BridgeSpeedTolerance of the speed measured between the last fixes before it, or the
 // first after it. (A stop on the ground in the middle averages far slower than the aircraft flew.)
 func bridgeSilences(runs []*run, fixes []store.AirFix, tr *trace) []*run {
+	for again := true; again; {
+		again = false
+		for i := 0; i+1 < len(runs); i++ {
+			a, b := runs[i], runs[i+1]
+			gap := b.first.Sub(a.last)
+			if !same(a.id, b.id) || gap <= MaxGap || gap > BridgeMaxGap || b.last.Sub(a.first) > BridgeMaxFlight {
+				continue
+			}
+			kt, refs, ok := bridgeable(fixes, a.first, a.last, b.first, b.last)
+			if !ok {
+				continue
+			}
+			tr.note("runs", "bridge", a.last, b.first, "%s joined across %v of silence: airborne at both ends, %.0f kt between the fixes, against %.0f kt before and %.0f kt after", a.id.display, gap.Round(time.Minute), kt, refs[0], refs[1])
+			a.last, a.n = b.last, a.n+b.n
+			for f, c := range b.forms {
+				a.forms[f] += c
+			}
+			runs = append(runs[:i+1], runs[i+2:]...)
+			again = true
+			break
+		}
+	}
+	return runs
+}
+
+// bridgeable reports whether the silence between the span [aFirst, aLast] and the one after it, [bFirst, bLast], is one the aircraft flew
+// through: the fixes on both sides of the longest silence between them are airborne, high, and the speed it would have needed is that
+// of a flight and matches the speed it was measured flying just before the silence or just after it (see BridgeSpeedTolerance).
+// It returns the speed between the fixes and the two speeds it was compared with.
+func bridgeable(fixes []store.AirFix, aFirst, aLast, bFirst, bLast time.Time) (kt float64, refs [2]float64, ok bool) {
 	airborne := func(f store.AirFix) bool { return !f.OnGround && f.AltFt != nil && *f.AltFt >= BridgeMinAltFt }
 	// the speed between fix k and the nearest fix at least two minutes before it (delta -1) or after it (delta 1), if there
 	// is one within half an hour: the speed the aircraft was flying there
@@ -973,61 +1063,39 @@ func bridgeSilences(runs []*run, fixes []store.AirFix, tr *trace) []*run {
 		}
 		return 0
 	}
-	for again := true; again; {
-		again = false
-		for i := 0; i+1 < len(runs); i++ {
-			a, b := runs[i], runs[i+1]
-			gap := b.first.Sub(a.last)
-			if !same(a.id, b.id) || gap <= MaxGap || gap > BridgeMaxGap || b.last.Sub(a.first) > BridgeMaxFlight {
-				continue
-			}
-			// the fixes from the last that belongs to a to the first that belongs to b, and the longest silence between two of them:
-			// that is the stretch to account for
-			k1, k2 := -1, -1
-			for k := range fixes {
-				f := fixes[k]
-				if !f.T.After(a.last.Add(AttachSlack)) && !f.T.Before(a.first.Add(-AttachSlack)) {
-					k1 = k
-				}
-				if k2 < 0 && !f.T.Before(b.first.Add(-AttachSlack)) && !f.T.After(b.last.Add(AttachSlack)) {
-					k2 = k
-				}
-			}
-			if k1 < 0 || k2 <= k1 {
-				continue
-			}
-			p := k1
-			for k := k1; k < k2; k++ {
-				if fixes[k+1].T.Sub(fixes[k].T) > fixes[p+1].T.Sub(fixes[p].T) {
-					p = k
-				}
-			}
-			f1, f2 := fixes[p], fixes[p+1]
-			if !f2.T.After(f1.T) || !airborne(f1) || !airborne(f2) {
-				continue
-			}
-			kt := geo.DistNM(f1.Lat, f1.Lon, f2.Lat, f2.Lon) / f2.T.Sub(f1.T).Hours()
-			ok := false
-			refs := []float64{speedAt(p, -1), speedAt(p+1, 1)}
-			for _, ref := range refs {
-				if ref > 0 && kt >= ref*(1-BridgeSpeedTolerance) && kt <= ref*(1+BridgeSpeedTolerance) {
-					ok = true
-				}
-			}
-			if !ok || kt < BridgeMinKt || kt > BridgeMaxKt {
-				continue
-			}
-			tr.note("runs", "bridge", a.last, b.first, "%s joined across %v of silence: airborne at both ends, %.0f kt between the fixes, against %.0f kt before and %.0f kt after", a.id.display, gap.Round(time.Minute), kt, refs[0], refs[1])
-			a.last, a.n = b.last, a.n+b.n
-			for f, c := range b.forms {
-				a.forms[f] += c
-			}
-			runs = append(runs[:i+1], runs[i+2:]...)
-			again = true
-			break
+	// the fixes from the last that belongs to a to the first that belongs to b, and the longest silence between two of them:
+	// that is the stretch to account for
+	k1, k2 := -1, -1
+	for k := range fixes {
+		f := fixes[k]
+		if !f.T.After(aLast.Add(AttachSlack)) && !f.T.Before(aFirst.Add(-AttachSlack)) {
+			k1 = k
+		}
+		if k2 < 0 && !f.T.Before(bFirst.Add(-AttachSlack)) && !f.T.After(bLast.Add(AttachSlack)) {
+			k2 = k
 		}
 	}
-	return runs
+	if k1 < 0 || k2 <= k1 {
+		return 0, refs, false
+	}
+	p := k1
+	for k := k1; k < k2; k++ {
+		if fixes[k+1].T.Sub(fixes[k].T) > fixes[p+1].T.Sub(fixes[p].T) {
+			p = k
+		}
+	}
+	f1, f2 := fixes[p], fixes[p+1]
+	if !f2.T.After(f1.T) || !airborne(f1) || !airborne(f2) {
+		return 0, refs, false
+	}
+	kt = geo.DistNM(f1.Lat, f1.Lon, f2.Lat, f2.Lon) / f2.T.Sub(f1.T).Hours()
+	refs = [2]float64{speedAt(p, -1), speedAt(p+1, 1)}
+	for _, ref := range refs {
+		if ref > 0 && kt >= ref*(1-BridgeSpeedTolerance) && kt <= ref*(1+BridgeSpeedTolerance) {
+			ok = true
+		}
+	}
+	return kt, refs, ok && kt >= BridgeMinKt && kt <= BridgeMaxKt
 }
 
 // applyJoins merges each flight that was joined by hand with the flight before it. A join is remembered by when the later
@@ -1099,16 +1167,22 @@ func unseenStops(fixes []store.AirFix) []unseenStop {
 			out = append(out, unseenStop{store.GroundStop{Land: land, Depart: f.T}, hits[0].ICAO})
 			continue
 		}
+		// ...or the fix before was the approach itself, and the first fix after the silence is already well out and climbing (CX739
+		// out of Hong Kong, first heard at 8,400 ft fourteen miles east of it, three hours after CX624 landed there).
+		if f.AltFt != nil && *f.AltFt <= unseenFarClimbFt && !prev.OnGround && prev.AltFt != nil && !(*f.AltFt <= unseenClimbFt && len(airports.Near(f.Lat, f.Lon, unseenNearNM)) > 0) && climbsAfter(fixes, k) {
+			if hp := airports.Near(prev.Lat, prev.Lon, onFinalNM); len(hp) > 0 {
+				away := geo.DistNM(prev.Lat, prev.Lon, hp[0].Lat, hp[0].Lon)
+				if approach(fixes, k-1, away) && geo.DistNM(f.Lat, f.Lon, hp[0].Lat, hp[0].Lon) <= unseenFarClimbNM {
+					land := prev.T.Add(time.Duration(away / approachKt * float64(time.Hour)))
+					out = append(out, unseenStop{store.GroundStop{Land: land, Depart: f.T}, hp[0].ICAO})
+					continue
+				}
+			}
+		}
 		if f.AltFt == nil || *f.AltFt > unseenClimbFt {
 			continue
 		}
-		climbing := false
-		for j := k + 1; j < len(fixes) && fixes[j].T.Sub(f.T) <= 10*time.Minute; j++ {
-			if fixes[j].AltFt != nil && *fixes[j].AltFt >= *f.AltFt+2000 {
-				climbing = true
-				break
-			}
-		}
+		climbing := climbsAfter(fixes, k)
 		hits := airports.Near(f.Lat, f.Lon, unseenNearNM)
 		if !climbing || len(hits) == 0 {
 			continue
@@ -1128,6 +1202,77 @@ func unseenStops(fixes []store.AirFix) []unseenStop {
 		out = append(out, unseenStop{store.GroundStop{Land: land, Depart: f.T}, a.ICAO})
 	}
 	return out
+}
+
+// stoppedAt is the airport of the unseen stop that a flight ends at: the next climb-out was from there, and where two airports lie
+// close together (Tullamarine and Essendon) the last fix before the silence may be nearer the wrong one.
+func stoppedAt(unseen []unseenStop, sg Segment) (string, bool) {
+	if !sg.stopAfter {
+		return "", false
+	}
+	for _, u := range unseen {
+		if d := u.Land.Sub(sg.End); d >= -30*time.Minute && d <= 30*time.Minute {
+			return u.Airport, true
+		}
+	}
+	return "", false
+}
+
+// turnaround is a stop the route reports show: the reports before it went from Back to Airport, the reports after it from Airport on to Onward
+// (back where it came from, or somewhere new).
+type turnaround struct {
+	store.GroundStop
+	Airport, Back, Onward string
+}
+
+// turnaroundLate is how long after it happened a route report may arrive and still count as evidence of a turnaround.
+const turnaroundLate = 2 * time.Hour
+
+// turnarounds finds the stops that the route reports give away when ADS-B missed them (a turnaround at Prudhoe Bay, out of
+// coverage on both the way in and the way out, flown under one number): two or more reports of one route, then two or more of the
+// route that goes on from where it ended (back the way it came, or to a third airport: DFW to Anchorage, then Anchorage to Hong Kong), with
+// StopoverMin or more between the last of the first and the first of the second. The stop runs between them.
+func turnarounds(rs []store.RouteReport) []turnaround {
+	var out []turnaround
+	type group struct {
+		from, to    string
+		n           int
+		first, last time.Time
+	}
+	var gs []group
+	for _, r := range rs {
+		// A report that reached us long after it says it happened was placed by guesswork (a time of day, with the day unknown).
+		if r.From == "" || r.To == "" || r.From == r.To || (!r.Arrived.IsZero() && r.Arrived.Sub(r.T) > turnaroundLate) {
+			continue
+		}
+		if n := len(gs); n > 0 && gs[n-1].from == r.From && gs[n-1].to == r.To {
+			gs[n-1].n++
+			gs[n-1].last = r.T
+			continue
+		}
+		gs = append(gs, group{r.From, r.To, 1, r.T, r.T})
+	}
+	for i := 0; i+1 < len(gs); i++ {
+		a, b := gs[i], gs[i+1]
+		if a.n >= 2 && b.n >= 2 && a.to == b.from && b.first.Sub(a.last) >= StopoverMin {
+			out = append(out, turnaround{store.GroundStop{Land: a.last, Depart: b.first}, a.to, a.from, b.to})
+		}
+	}
+	return out
+}
+
+// climbsAfter reports whether the aircraft climbs at least 2,000 ft above fixes[k] within fixSpacing of it.
+func climbsAfter(fixes []store.AirFix, k int) bool {
+	f := fixes[k]
+	if f.AltFt == nil {
+		return false
+	}
+	for j := k + 1; j < len(fixes) && fixes[j].T.Sub(f.T) <= fixSpacing; j++ {
+		if fixes[j].AltFt != nil && *fixes[j].AltFt >= *f.AltFt+2000 {
+			return true
+		}
+	}
+	return false
 }
 
 // lastApproached picks, among the airports near a climb-out fix, the one the aircraft had last been coming in to: where two lie close
@@ -1160,7 +1305,7 @@ func approach(fixes []store.AirFix, i int, away float64) bool {
 	if *f.AltFt > unseenApproachFt || away > unseenApproachNM {
 		return false
 	}
-	for j := i - 1; j >= 0 && f.T.Sub(fixes[j].T) <= 10*time.Minute; j-- {
+	for j := i - 1; j >= 0 && f.T.Sub(fixes[j].T) <= fixSpacing; j-- {
 		if fixes[j].AltFt != nil && *fixes[j].AltFt >= *f.AltFt+500 {
 			return true
 		}
