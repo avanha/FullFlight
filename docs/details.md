@@ -1067,6 +1067,12 @@ and listed as not placed (B-LRM's plan from Madrid put SUDAR in Russia, 800 nm f
 The position is also remembered as wrong (table `fix_suspect`, with why), and is left out of every later lookup of that name: other plans
 and the waypoints named in reports. A position learned from the aircraft's own reports is never dropped or marked.
 
+The plan drawn is the newest one filed in the 12 hours before the flight began and until it ended, that fits the flight: its
+callsign has the flight's number (where both have one), and its airports do not contradict the flight's (an origin or a destination
+that differs). The second test matters for the plans an FMS position report carries, which name no flight: an aircraft that has
+flown KSEA→KSJC and then sets off for KSAN with no plan of its own yet would otherwise be drawn along the KSEA→KSJC one. With no
+plan that fits, none is drawn. The same test applies to departure and oceanic clearances.
+
 Which plan is the flight's: the newest that arrived from 12 hours before the flight began until it ended (plans go out at the gate),
 and whose callsign is the flight's own number (UAL1887 and UA1887 are the same flight; leading zeros do not count). A plan filed for
 another number is passed over however near its time, since an aircraft's next flight is often filed while it is still on the last:

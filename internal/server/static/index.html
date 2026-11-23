@@ -1621,11 +1621,13 @@ function drawGhost(m, pan) {
 // A plan names its flight (UAL599). One filed for another flight number is not this flight's, however near its time: an aircraft's
 // next flight is often filed while it is still on the last, and a flight with no message of its own would otherwise be drawn
 // along the neighbour's route. The numbers are compared (UA1887 and UAL1887 are the same flight); a plan or a flight with no
-// number to compare is taken as fitting.
+// number to compare is taken as fitting. Airports are compared too, since a plan from an FMS position report names no flight: one
+// whose origin or destination is not the flight's (KSEA\u2192KSJC, filed while that flight was still on, against KSJC\u2192KSAN) is the neighbour's.
 const flightNumber = s => { const m = /(\d{1,4}[A-Z]?)$/.exec(String(s || '').toUpperCase()); return m ? m[1].replace(/^0+/, '') : ''; };
 const planIsForFlight = (p, chosen) => {
   const a = chosen && flightNumber(chosen.flight), b = flightNumber(p.callsign);
-  return !a || !b || a === b;
+  const clash = (x, y) => !!x && !!y && x !== y;
+  return (!a || !b || a === b) && !(chosen && (clash(p.from, chosen.from) || clash(p.to, chosen.to)));
 };
 function choosePlan(plans, chosen, nowMs = Date.now()) {
   const lo = chosen ? chosen.startMs - 12 * 3600000 : nowMs - 48 * 3600000;

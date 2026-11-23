@@ -711,6 +711,14 @@ highlightGroup = null;
       assert.strictEqual(t.choosePlan([other], flight('UAL0599', NOW - 8 * 3600000), NOW).id, 9, 'the ICAO form, with a leading zero');
       assert.strictEqual(t.choosePlan([other], flight(''), NOW).id, 9, 'a flight with no number takes what fits in time');
       assert.strictEqual(t.choosePlan([{...other, callsign: ''}], flight('UA1887'), NOW).id, 9, 'a plan with no callsign cannot be told apart');
+      // a plan with no callsign (an FMS report's) for the flight before: its airports are not this flight's
+      const prev = {...other, id: 11, callsign: '', from: 'KSEA', to: 'KSJC', t: new Date(NOW - 10 * 3600000).toISOString()};
+      const next = (from, to) => ({flight: 'AS1304', from, to, startMs: NOW - 30 * 60000, endMs: NOW});
+      assert.strictEqual(t.choosePlan([prev], next('KSJC', 'KSAN'), NOW), null, 'the last flight\'s plan, named by its airports');
+      assert.strictEqual(t.choosePlan([prev], next('KSJC', ''), NOW), null, 'its origin alone is enough');
+      assert.strictEqual(t.choosePlan([prev], next('', 'KSJC'), NOW).id, 11, 'the same destination, origin not known: it fits');
+      assert.strictEqual(t.choosePlan([prev], next('KSEA', 'KSJC'), NOW).id, 11, 'its own flight');
+      assert.strictEqual(t.choosePlan([prev], next('', ''), NOW).id, 11, 'a flight with no airports known takes what fits in time');
       const mine = {...other, id: 10, callsign: 'UAL1887', t: new Date(NOW - 20 * 60000).toISOString()};
       assert.strictEqual(t.choosePlan([other, mine], flight('UA1887'), NOW).id, 10, 'its own plan, newer');
       assert.strictEqual(t.choosePlan([mine, other], flight('UA1887'), NOW).id, 10, 'and the neighbour\'s, though it arrived later, is passed over');
