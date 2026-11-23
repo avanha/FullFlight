@@ -18,7 +18,7 @@ const withClass = (el, cls) => all(el).filter(c => (c.className || '').split(' '
 const text = el => (el.textContent || '') + (el.children || []).map(text).join('');
 
 function newWorld() {
-  const w = {byId: {}, calls: [], notes: {}, nextId: 1, clock: Date.parse('2026-10-30T12:00:00Z'), confirmAnswer: true, intervals: []};
+  const w = {byId: {}, calls: [], notes: {}, nextId: 1, clock: Date.parse('2026-10-30T12:00:00Z'), confirmAnswer: true, intervals: [], prompts: [], promptAnswer: null};
   w.document = {querySelector: s => w.byId[s] ||= new El(s), createElement: t => new El(t), createTextNode: t => ({textContent: t, children: []})};
   w.airframes = [];
   w.fetch = async (url, opts = {}) => {
@@ -26,6 +26,15 @@ function newWorld() {
     w.calls.push([method, url, opts.body ? JSON.parse(opts.body) : undefined]);
     const reply = (status, body) => ({status, ok: status < 400, statusText: 'x', json: async () => JSON.parse(JSON.stringify(body ?? null))});
     if (url === '/api/airframes') return reply(200, w.airframes);
+    const tm = url.match(/^\/api\/airframes\/([0-9A-F]{6})\/type$/);
+    if (tm && method === 'PUT') {
+      const t = JSON.parse(opts.body).type.trim().toUpperCase();
+      if (t.length > 4) return reply(400, {error: 'an aircraft type is its ICAO code'});
+      const a = w.airframes.find(x => x.hex === tm[1]);
+      if (t) { if (!a.type_manual && a.type) a.feed_type = a.type; a.type = t; a.type_manual = true; }
+      else { a.type = a.feed_type || undefined; delete a.type_manual; delete a.feed_type; }
+      return reply(200, {type: t});
+    }
     if (url === '/api/watches' && method === 'POST') {
       const body = JSON.parse(opts.body);
       if (w.refuseWatch) return reply(400, {error: w.refuseWatch});
@@ -53,7 +62,7 @@ function newWorld() {
     if (method === 'DELETE') { list.splice(list.indexOf(n), 1); return {status: 204, ok: true}; }
   };
   w.ctx = vm.createContext({document: w.document, fetch: (...a) => w.fetch(...a), console, Date, Math, Number, JSON, Promise, Set, Map, String, Array,
-    setInterval: (f, ms) => w.intervals.push([f, ms]), confirm: () => w.confirmAnswer});
+    setInterval: (f, ms) => w.intervals.push([f, ms]), confirm: () => w.confirmAnswer, prompt: (msg, dflt) => { w.prompts.push([msg, dflt]); return w.promptAnswer; }});
   vm.runInContext(notesSrc, w.ctx);
   return w;
 }
@@ -305,6 +314,23 @@ const tick = () => new Promise(r => setTimeout(r, 5));
   await watchBtn(rows()[0]).onclick(); await tick();
   assert.deepStrictEqual(posts().slice(-2).map(c => c[2].input), ['tail:B-ODD', 'hex:780AB8'], 'tried by registration, then by hex');
   assert.strictEqual(q('#err').textContent, '');
+
+  // entering a type by hand: for an aircraft no feed typed, over a feed's, and clearing it
+  const typeBtn = tr => cell(tr, 3).children.find(c => c.className === 'typebtn');
+  let sfq = rows().findIndex(tr => cell(tr, 1).textContent === 'ABB601');
+  assert.strictEqual(cell(rows()[sfq], 3).textContent, '', 'no type known');
+  w.promptAnswer = null; await typeBtn(rows()[sfq]).onclick(); await tick();
+  assert.ok(!w.calls.some(c => c[1].endsWith('/type')), 'cancelling the prompt changes nothing');
+  w.promptAnswer = 'b748'; await typeBtn(rows()[sfq]).onclick(); await tick();
+  assert.deepStrictEqual(w.calls.filter(c => c[1].endsWith('/type')).pop(), ['PUT', '/api/airframes/ABB601/type', {type: 'b748'}]);
+  sfq = rows().findIndex(tr => cell(tr, 1).textContent === 'ABB601');
+  assert.strictEqual(cell(rows()[sfq], 3).textContent, 'B748*', 'a star marks one entered by hand');
+  w.promptAnswer = 'A35K'; await typeBtn(rows()[0]).onclick(); await tick();
+  assert.ok(cell(rows().find(tr => cell(tr, 1).textContent === '780AB8'), 3).title.includes('the feeds say A359'), 'the feed\'s type is kept in view');
+  w.promptAnswer = 'TOOLONG'; await typeBtn(rows()[sfq]).onclick(); await tick();
+  assert.ok(q('#err').textContent.includes('Could not set the type'), q('#err').textContent);
+  w.promptAnswer = ''; await typeBtn(rows()[sfq]).onclick(); await tick();
+  assert.strictEqual(cell(rows().find(tr => cell(tr, 1).textContent === 'ABB601'), 3).textContent, '', 'cleared');
 
   // no airframes at all
   w.airframes = [];

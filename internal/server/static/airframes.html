@@ -24,6 +24,8 @@
   td small { display: block; color: #777; }
   .watching { color: #070; font-weight: 600; }
   .gone { color: #999; }
+  button.typebtn { border: none; background: none; cursor: pointer; padding: 0 0 0 4px; font: inherit; opacity: .35; }
+  button.typebtn:hover, td.type:hover button.typebtn { opacity: 1; }
   button.watchbtn { font: inherit; font-size: 12px; padding: 1px 8px; cursor: pointer; }
   #err { color: #b00; font-size: 13px; }
   #err:empty { display: none; }
@@ -150,6 +152,32 @@ async function startWatch(a, b) {
   }
 }
 
+// The aircraft type, with a pencil to enter it by hand: for an aircraft the feeds never typed (one heard only by datalink), or typed
+// wrongly. A star marks one entered by hand; an empty entry clears it, so the feeds' type shows again.
+function typeCell(a) {
+  const td = el('td', 'type', (a.type || '') + (a.type_manual ? '*' : ''));
+  const b = el('button', 'typebtn', '\u270E');
+  b.title = a.type_manual ? 'Entered by hand' + (a.feed_type ? ` (the feeds say ${a.feed_type})` : '') + ': click to change, or clear it' : a.type ? 'Enter a different type by hand' : 'No feed gave a type: enter it by hand, e.g. B748';
+  b.onclick = async () => {
+    const v = prompt(`Aircraft type of ${a.tail || a.hex}, as its ICAO code (e.g. B748)` + (a.type_manual ? '; empty to clear' : ''), a.type || '');
+    if (v === null) return;
+    $('#err').textContent = '';
+    try {
+      const r = await fetch(`/api/airframes/${a.hex}/type`, {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({type: v})});
+      if (!r.ok) {
+        const j = await r.json().catch(() => ({}));
+        throw new Error(j.error || r.statusText);
+      }
+      await load();
+    } catch (e) {
+      $('#err').textContent = `Could not set the type of ${a.tail || a.hex}: ${e.message}`;
+    }
+  };
+  td.append(b);
+  if (a.type_manual) td.title = 'Entered by hand' + (a.feed_type ? `; the feeds say ${a.feed_type}` : '');
+  return td;
+}
+
 function noteCell(a) {
   const td = el('td', 'notes');
   const b = el('button', 'notecell' + (a.notes ? '' : ' empty'), a.notes ? `\u{1F4DD} ${a.notes} note${a.notes > 1 ? 's' : ''}` : '\u{1F4DD} add a note');
@@ -193,7 +221,7 @@ function row(a) {
     b.onclick = () => startWatch(a, b);
     watching.append(b);
   }
-  tr.append(reg, el('td', 'hex', a.hex), countryCell(a), el('td', '', a.type || ''), operatorCell(a), flightCell(a), seen, first, watching, noteCell(a));
+  tr.append(reg, el('td', 'hex', a.hex), countryCell(a), typeCell(a), operatorCell(a), flightCell(a), seen, first, watching, noteCell(a));
   return tr;
 }
 

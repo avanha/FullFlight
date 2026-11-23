@@ -254,6 +254,20 @@ var migrations = []string{
 	// The positions a message carries, by time, so that judging one against its neighbours (Neighbors) reads a few index entries and
 	// not every message of the aircraft; a re-decode did that for each positioned message and took most of its time.
 	`CREATE INDEX IF NOT EXISTS message_hex_pos ON message (hex, pos_ts, lat, lon, time_flag) WHERE lat IS NOT NULL;`,
+	// An aircraft type typed in by hand for an airframe whose feeds never gave one (an aircraft heard only by
+	// datalink has no ADS-B record to carry it), or gave a wrong one. It belongs to the hex and wins over a feed's.
+	`CREATE TABLE IF NOT EXISTS airframe_type (
+		hex       TEXT PRIMARY KEY,
+		icao_type TEXT NOT NULL,
+		updated   INTEGER NOT NULL
+	 );`,
+	// The same again: a build made while this was written put the step above earlier in the list, so a database it opened counts
+	// that many steps as done and lacks the table.
+	`CREATE TABLE IF NOT EXISTS airframe_type (
+		hex       TEXT PRIMARY KEY,
+		icao_type TEXT NOT NULL,
+		updated   INTEGER NOT NULL
+	 );`,
 }
 
 // Open opens (creating if needed) the database at path. Use ":memory:" in tests.
@@ -704,8 +718,11 @@ func (s *Store) TailForHex(hex string) (string, bool) {
 	return tail, err == nil
 }
 
-// TypeForHex returns the aircraft type code (e.g. "A359") last recorded for a hex.
+// TypeForHex returns the aircraft type code (e.g. "A359") for a hex: the one entered by hand, else the one last recorded.
 func (s *Store) TypeForHex(hex string) string {
+	if t := s.ManualType(hex); t != "" {
+		return t
+	}
 	var t string
 	s.db.QueryRow(`SELECT icao_type FROM airframe WHERE hex=? AND icao_type != '' ORDER BY last_seen DESC LIMIT 1`, hex).Scan(&t)
 	return t

@@ -71,6 +71,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("PATCH /api/watches/{id}", s.patchWatch)
 	mux.HandleFunc("GET /api/track/{hex}", s.track)
 	mux.HandleFunc("GET /api/airframes", s.airframes)
+	mux.HandleFunc("PUT /api/airframes/{hex}/type", s.setType)
 	mux.HandleFunc("GET /api/airframes/{hex}/notes", s.listNotes)
 	mux.HandleFunc("POST /api/airframes/{hex}/notes", s.addNote)
 	mux.HandleFunc("PUT /api/airframes/{hex}/notes/{id}", s.editNote)
@@ -558,6 +559,8 @@ type airframeJSON struct {
 	Operator     string          `json:"operator,omitempty"`      // the airline that last flew it: by the callsign of its last flight, so a leased aircraft shows who flew it, not who owns it
 	OperatorCode string          `json:"operator_code,omitempty"` // that airline's ICAO designator
 	Type         string          `json:"type,omitempty"`
+	TypeManual   bool            `json:"type_manual,omitempty"` // Type was entered by hand
+	FeedType     string          `json:"feed_type,omitempty"`   // what the feeds gave, when a type entered by hand differs
 	FirstSeen    time.Time       `json:"first_seen,omitzero"`
 	LastSeen     time.Time       `json:"last_seen,omitzero"` // the newest ADS-B position or datalink message
 	LastADSB     time.Time       `json:"last_adsb,omitzero"`
@@ -681,8 +684,11 @@ func (s *Server) airframes(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]airframeJSON, 0, len(as))
 	for _, a := range as {
-		j := airframeJSON{Hex: a.Hex, Type: a.Type, FirstSeen: a.FirstSeen, LastSeen: a.LastSeen, LastADSB: a.LastADSB, LastDatalink: a.LastDatalink, Watched: a.Watched,
+		j := airframeJSON{Hex: a.Hex, Type: a.Type, TypeManual: a.TypeManual, FirstSeen: a.FirstSeen, LastSeen: a.LastSeen, LastADSB: a.LastADSB, LastDatalink: a.LastDatalink, Watched: a.Watched,
 			Notes: a.Notes, LastNote: preview(a.LastNote), Messages: a.Messages, Positions: a.Positions}
+		if a.TypeManual && a.FeedType != a.Type {
+			j.FeedType = a.FeedType
+		}
 		for _, t := range a.Tails {
 			j.Tails = append(j.Tails, tailSeenJSON{t.Tail, t.Type, t.FirstSeen, t.LastSeen})
 		}
@@ -800,6 +806,33 @@ func readNote(w http.ResponseWriter, r *http.Request) (string, bool) {
 		return "", false
 	}
 	return in.Note, true
+}
+
+// setType enters an airframe's aircraft type by hand ({"type":"B748"}), or clears it with an empty one.
+func (s *Server) setType(w http.ResponseWriter, r *http.Request) {
+	hex, ok := noteHex(w, r)
+	if !ok {
+		return
+	}
+	var in struct {
+		Type string `json:"type"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1024)).Decode(&in); err != nil {
+		fail(w, 400, "bad JSON")
+		return
+	}
+	t, err := s.Store.SetManualType(hex, in.Type, s.now())
+	switch {
+	case errors.Is(err, store.ErrBadType):
+		fail(w, 400, err.Error())
+		return
+	case err != nil:
+		fail(w, 500, err.Error())
+		return
+	}
+	writeJSON(w, 200, struct {
+		Type string `json:"type"`
+	}{t})
 }
 
 func (s *Server) listNotes(w http.ResponseWriter, r *http.Request) {

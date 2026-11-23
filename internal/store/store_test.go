@@ -1488,3 +1488,87 @@ func TestWxTilesWithoutAStatusAreUpgraded(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// A type entered by hand wins over the feeds' and survives them; clearing it brings the feeds' back. An aircraft the feeds never
+// typed (heard only by datalink) can be given one, and shows in the list.
+func TestATypeEnteredByHandWinsOverTheFeeds(t *testing.T) {
+	s := open(t)
+	if _, err := s.SetManualType("762AD6", "b748", now); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.TypeForHex("762AD6"); got != "B748" {
+		t.Errorf("a hex with no feed type: %q", got)
+	}
+	s.RecordAirframe(Airframe{Hex: "762AD6", Tail: "9V-SFQ", Source: "airframes.io", LastSeen: now})
+	s.RecordAirframe(Airframe{Hex: "780AB8", Tail: "B-LRM", Type: "A359", Source: "adsb.lol", LastSeen: now})
+	s.SetManualType("780AB8", "A35K", now)
+	s.RecordAirframe(Airframe{Hex: "780AB8", Tail: "B-LRM", Type: "A359", Source: "adsb.lol", LastSeen: now.Add(time.Hour)}) // a feed again
+	if got := s.TypeForHex("780AB8"); got != "A35K" {
+		t.Errorf("a feed overwrote the type entered by hand: %q", got)
+	}
+	list, _ := s.KnownAirframes()
+	for _, a := range list {
+		switch a.Hex {
+		case "762AD6":
+			if a.Type != "B748" || !a.TypeManual || a.FeedType != "" {
+				t.Errorf("762AD6: %+v", a)
+			}
+		case "780AB8":
+			if a.Type != "A35K" || !a.TypeManual || a.FeedType != "A359" {
+				t.Errorf("780AB8: %+v", a)
+			}
+		}
+	}
+	s.SetManualType("780AB8", " ", now) // cleared
+	if got := s.TypeForHex("780AB8"); got != "A359" {
+		t.Errorf("after clearing: %q", got)
+	}
+	for _, bad := range []string{"B", "B7488", "B7-8", "Büll"} {
+		if _, err := s.SetManualType("780AB8", bad, now); err != ErrBadType {
+			t.Errorf("%q accepted: %v", bad, err)
+		}
+	}
+}
+
+// A database made before types could be entered by hand upgrades to have the table: the airframes list works and takes one.
+func TestManualTypeMigration(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "m.db")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.db.Exec(`DROP TABLE airframe_type`)
+	s.db.Exec(fmt.Sprintf(`PRAGMA user_version = %d`, len(migrations)-2))
+	s.Close()
+
+	s, err = Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if _, err := s.KnownAirframes(); err != nil {
+		t.Fatalf("the list after the upgrade: %v", err)
+	}
+	if _, err := s.SetManualType("762AD6", "B744", now); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A database a build with the step misplaced has already opened is at the last version without the table: it still gets it.
+func TestManualTypeMigrationAfterAMisplacedStep(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "m.db")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.db.Exec(`DROP TABLE airframe_type`)
+	s.db.Exec(fmt.Sprintf(`PRAGMA user_version = %d`, len(migrations)-1))
+	s.Close()
+	if s, err = Open(path); err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if _, err := s.SetManualType("762AD6", "B744", now); err != nil {
+		t.Fatal(err)
+	}
+}

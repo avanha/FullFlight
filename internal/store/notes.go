@@ -137,9 +137,11 @@ type TailSeen struct {
 
 // KnownAirframe is everything we hold about one aircraft, by its hex address.
 type KnownAirframe struct {
-	Hex   string
-	Tails []TailSeen // newest first; empty for a hex we only know from a watch or a note
-	Type  string     // the newest non-empty type
+	Hex        string
+	Tails      []TailSeen // newest first; empty for a hex we only know from a watch or a note
+	Type       string     // the type entered by hand, else the newest non-empty one a feed gave
+	FeedType   string     // the newest non-empty type a feed gave, even when one entered by hand wins
+	TypeManual bool       // Type was entered by hand
 
 	// When we first and last received anything from the aircraft, ADS-B or datalink: from the data
 	// itself, not from the airframe table, whose times only record when a registration was looked up or
@@ -187,6 +189,9 @@ func (s *Store) KnownAirframes() ([]KnownAirframe, error) {
 		}
 	}
 	rows.Close()
+	for _, a := range byHex {
+		a.FeedType = a.Type
+	}
 
 	each := func(q string, f func(h string, n int)) error {
 		rs, err := s.db.Query(q)
@@ -215,6 +220,14 @@ func (s *Store) KnownAirframes() ([]KnownAirframe, error) {
 	}
 	if err := each(`SELECT hex, COUNT(*) FROM airframe_note GROUP BY hex`, func(h string, n int) { get(h).Notes = n }); err != nil {
 		return nil, err
+	}
+	typed, err := s.manualTypes()
+	if err != nil {
+		return nil, err
+	}
+	for h, t := range typed {
+		a := get(h)
+		a.Type, a.TypeManual = t, true
 	}
 	// hexes we have only watched also get listed, whatever their state
 	if err := each(`SELECT hex, COUNT(*) FROM watch WHERE hex != '' GROUP BY hex`, func(h string, _ int) { get(h) }); err != nil {
@@ -288,4 +301,52 @@ func (s *Store) KnownAirframes() ([]KnownAirframe, error) {
 		return out[i].Hex < out[j].Hex
 	})
 	return out, nil
+}
+
+// ErrBadType is a type that is not an ICAO aircraft type designator: two to four letters or digits, e.g. B748.
+var ErrBadType = errors.New("an aircraft type is its ICAO code of two to four letters or digits, e.g. B748")
+
+// ManualType is the type entered by hand for a hex, or "".
+func (s *Store) ManualType(hex string) string {
+	var t string
+	s.db.QueryRow(`SELECT icao_type FROM airframe_type WHERE hex=?`, hex).Scan(&t)
+	return t
+}
+
+func (s *Store) manualTypes() (map[string]string, error) {
+	rows, err := s.db.Query(`SELECT hex, icao_type FROM airframe_type`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var h, t string
+		if err := rows.Scan(&h, &t); err != nil {
+			return nil, err
+		}
+		out[h] = t
+	}
+	return out, rows.Err()
+}
+
+// SetManualType enters the type of an airframe by hand, or clears it when the type is empty, so the feeds' type shows again.
+// It returns the code as stored (upper case).
+func (s *Store) SetManualType(hex, typ string, now time.Time) (string, error) {
+	typ = strings.ToUpper(strings.TrimSpace(typ))
+	if typ == "" {
+		_, err := s.db.Exec(`DELETE FROM airframe_type WHERE hex=?`, hex)
+		return "", err
+	}
+	if len(typ) < 2 || len(typ) > 4 {
+		return "", ErrBadType
+	}
+	for _, c := range typ {
+		if !(c >= 'A' && c <= 'Z' || c >= '0' && c <= '9') {
+			return "", ErrBadType
+		}
+	}
+	_, err := s.db.Exec(`INSERT INTO airframe_type (hex, icao_type, updated) VALUES (?,?,?)
+		ON CONFLICT (hex) DO UPDATE SET icao_type=excluded.icao_type, updated=excluded.updated`, hex, typ, ts(now))
+	return typ, err
 }

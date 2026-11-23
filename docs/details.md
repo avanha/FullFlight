@@ -314,6 +314,12 @@ where we have the registration, `B-H`, `B-K`, `B-L` read Hong Kong and `B-M` Mac
 the UK's territories (Bermuda, the Cayman Islands, the Isle of Man, Guernsey) read as the United Kingdom. An address in no block, or one
 held for ICAO, shows no country. Checked against the 43 registrations in one database: all agree with their registration's prefix.
 
+The **type** is the ICAO code a feed gave (adsb.lol or adsb.fi; `A359`, `B748`). An aircraft heard only by datalink, as some
+freighters are, has none, because no feed's record of it carries one. The pencil beside the type enters it by hand: type the ICAO code
+(two to four letters or digits) and it shows with a star (`B748*`). A type entered by hand wins over a feed's, and no later feed
+overwrites it; hover to see what the feeds say when that differs. Enter nothing to clear it, and the feeds' type shows again. It
+belongs to the hex, like notes, and is kept apart from the airframe table, so it outlives any purge of that.
+
 You can write any number of **notes** about an airframe (`This was the plane Yen took from SEA to HKG on 2026-10-27`), each with
 its own date, and edit or delete them later. They attach to the hex, so they stay with the aircraft when its registration
 changes. On the map page every watch with an aircraft has a 📝 icon (faint with none, a count with some; hover for the newest)
@@ -327,7 +333,7 @@ Deleting an airframe's last note makes it purgeable again.
 "Seen" means heard from: the oldest and newest ADS-B position or datalink message we hold for the aircraft (hover the time for
 each separately). Looking up a registration at airframes.io does not count, and an aircraft with no traffic shows "never heard".
 
-API: `GET /api/airframes`, and `GET`/`POST /api/airframes/{hex}/notes`, `PUT`/`DELETE .../notes/{id}`.
+API: `GET /api/airframes`, `PUT /api/airframes/{hex}/type` (`{"type":"B748"}`; empty clears), and `GET`/`POST /api/airframes/{hex}/notes`, `PUT`/`DELETE .../notes/{id}`.
 
 ## Recording the radar
 
@@ -1061,17 +1067,17 @@ was filed); the legend switches it off. The projection follows it: an aircraft w
 it (70 degrees) is projected along the legs, turning where they turn, and stops at the destination; otherwise the straight-line
 projection is used. The plan is as filed, not as flown.
 
-The navigation database is from 2013, and a fix introduced since can share its name with an older one far away. A fix the plan gave
-no coordinates for, placed from the database, that sends the route more than 300 nm out of its way and back is left out of the plan
-and listed as not placed (B-LRM's plan from Madrid put SUDAR in Russia, 800 nm from its place between DARVA and OGOLI in Uzbekistan).
-The position is also remembered as wrong (table `fix_suspect`, with why), and is left out of every later lookup of that name: other plans
-and the waypoints named in reports. A position learned from the aircraft's own reports is never dropped or marked.
-
 The plan drawn is the newest one filed in the 12 hours before the flight began and until it ended, that fits the flight: its
 callsign has the flight's number (where both have one), and its airports do not contradict the flight's (an origin or a destination
 that differs). The second test matters for the plans an FMS position report carries, which name no flight: an aircraft that has
 flown KSEA→KSJC and then sets off for KSAN with no plan of its own yet would otherwise be drawn along the KSEA→KSJC one. With no
 plan that fits, none is drawn. The same test applies to departure and oceanic clearances.
+
+The navigation database is from 2013, and a fix introduced since can share its name with an older one far away. A fix the plan gave
+no coordinates for, placed from the database, that sends the route more than 300 nm out of its way and back is left out of the plan
+and listed as not placed (B-LRM's plan from Madrid put SUDAR in Russia, 800 nm from its place between DARVA and OGOLI in Uzbekistan).
+The position is also remembered as wrong (table `fix_suspect`, with why), and is left out of every later lookup of that name: other plans
+and the waypoints named in reports. A position learned from the aircraft's own reports is never dropped or marked.
 
 Which plan is the flight's: the newest that arrived from 12 hours before the flight began until it ended (plans go out at the gate),
 and whose callsign is the flight's own number (UAL1887 and UA1887 are the same flight; leading zeros do not count). A plan filed for

@@ -2351,3 +2351,36 @@ func TestStatsScreen(t *testing.T) {
 		t.Errorf("caches: %+v", got.Caches)
 	}
 }
+
+func TestEnteringAnAirframesTypeByHand(t *testing.T) {
+	st, _ := store.Open(":memory:")
+	defer st.Close()
+	clock := time.Date(2026, 11, 23, 12, 0, 0, 0, time.UTC)
+	ts := httptest.NewServer((&Server{Store: st, Now: func() time.Time { return clock }}).Handler())
+	defer ts.Close()
+	st.RecordAirframe(store.Airframe{Hex: "762AD6", Tail: "9V-SFQ", Source: "airframes.io", LastSeen: clock})
+	url := ts.URL + "/api/airframes/762ad6/type"
+
+	if code, body := do(t, "PUT", url, `{"type":"b748"}`); code != 200 || !strings.Contains(body, `"type":"B748"`) {
+		t.Fatalf("set: %d %s", code, body)
+	}
+	_, body := do(t, "GET", ts.URL+"/api/airframes", "")
+	if !strings.Contains(body, `"type":"B748"`) || !strings.Contains(body, `"type_manual":true`) {
+		t.Errorf("the list: %s", body)
+	}
+	for _, c := range []struct{ url, body, msg string }{
+		{url, `not json`, "bad JSON"},
+		{url, `{"type":"BOEING"}`, "ICAO code"},
+		{ts.URL + "/api/airframes/NOTHEX/type", `{"type":"B748"}`, "six hex digits"},
+	} {
+		if code, body := do(t, "PUT", c.url, c.body); code != 400 || !strings.Contains(body, c.msg) {
+			t.Errorf("%s: %d %s", c.body, code, body)
+		}
+	}
+	if code, _ := do(t, "PUT", url, `{"type":""}`); code != 200 {
+		t.Errorf("clear: %d", code)
+	}
+	if _, body = do(t, "GET", ts.URL+"/api/airframes", ""); strings.Contains(body, "B748") {
+		t.Errorf("after clearing: %s", body)
+	}
+}
