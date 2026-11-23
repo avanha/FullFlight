@@ -146,3 +146,24 @@ func TestSystemReportHeaders(t *testing.T) {
 		t.Errorf("no route: %q", r.Summary)
 	}
 }
+
+// 9V-SFQ's SQ7293 from Auckland to Melbourne, and on to Singapore: the reports carry the route and the date and time they were made.
+func TestSingaporeSystemReports(t *testing.T) {
+	for _, c := range []struct{ text, summary, origin, dest, at string }{
+		{"/SKYSWSQ.\r\n\r\n\r\n A RPT14 PG1  L-ECS AIR SUP SYS AUTO\r\n B 9V-SFQ 21NOV26 1926 SIA7293 NZAA/YMML 685-2270-012 PW-508 CL\r\n\r\n 1    OPEN CLOSED   OPEN   OPEN",
+			"SQ7293 RPT14 NZAA→YMML: L-ECS AIR SUP SYS AUTO", "NZAA", "YMML", "2026-11-21T19:26:00Z"},
+		{"/SKYSWSQ.\r\n\r\n\r\n\r\n A RPT18 PG1  L-HYDRAULIC REAL\r\n B 9V-SFQ 22NOV26 0131 SIA7293 YMML/WSSS 685-2270-012 PW-508 PF\r\n\r\n 1  NORM NORM NORM NORM",
+			"SQ7293 RPT18 YMML→WSSS: L-HYDRAULIC REAL", "YMML", "WSSS", "2026-11-22T01:31:00Z"},
+	} {
+		r, err := Decode(Message{Label: "H1", Text: c.text})
+		o, _ := r.Fields["ops"].(OpsReport)
+		if err != nil || r.Kind != KindOps || r.Summary != c.summary || o.Origin != c.origin || o.Dest != c.dest || o.At != c.at || r.Identity.Tail != "9V-SFQ" {
+			t.Errorf("%q: %v %q %+v %+v %v", c.summary, r.Kind, r.Summary, o, r.Identity, err)
+		}
+	}
+	// one airport is not a route
+	r, _ := Decode(Message{Label: "H1", Text: "/SKYSWSQ.\r\n A RPT14 PG1  X\r\n B 9V-SFQ 21NOV26 1926 SIA7293 NZAA 685"})
+	if o, _ := r.Fields["ops"].(OpsReport); o.Dest != "" || o.Origin != "" {
+		t.Errorf("one airport: %+v", o)
+	}
+}
