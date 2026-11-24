@@ -325,6 +325,17 @@ where we have the registration, `B-H`, `B-K`, `B-L` read Hong Kong and `B-M` Mac
 the UK's territories (Bermuda, the Cayman Islands, the Isle of Man, Guernsey) read as the United Kingdom. An address in no block, or one
 held for ICAO, shows no country. Checked against the 43 registrations in one database: all agree with their registration's prefix.
 
+**A hex that cannot be the registration's** is flagged. airframes.io's records are made by hand, and it once gave 9V-SFQ
+(Singapore's Boeing 747-400F) the address 762AD6, which lies in Pakistan's block: for a week we asked adsb.lol and adsb.fi about
+that address, which is not this aircraft, and got nothing, while its real address (76CCD1, next to 9V-SGC's 76CCE3) went unqueried.
+The registration's nationality mark (`9V-` is Singapore's; the table is in `internal/regs/prefix.go`, with only the marks that name one
+state) is compared with the state the address was allocated to. When they differ the hex shows **⚠ wrong address?** on the airframes
+page (hover for the reason), and the poller does not take such an address from airframes.io or from a pairing already stored: the watch
+stays without a hex, a warning is logged (once an hour) naming the registration and suggesting `hex:<address>`, and nothing is
+polled by it. A registration whose mark is not listed (Hong Kong, Macao and the UK's and the Netherlands' territories register their
+own aircraft; some marks are shared) is not checked, so the check can miss a wrong address but should not refuse a right one. An
+address that came from an ADS-B source is not checked: the source reports the registration it has for it.
+
 The **type** is the ICAO code a feed gave (adsb.lol or adsb.fi; `A359`, `B748`). An aircraft heard only by datalink, as some
 freighters are, has none, because no feed's record of it carries one. The pencil beside the type enters it by hand: type the ICAO code
 (two to four letters or digits) and it shows with a star (`B748*`). A type entered by hand wins over a feed's, and no later feed

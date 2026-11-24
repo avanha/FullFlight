@@ -559,8 +559,9 @@ type airframeJSON struct {
 	Operator     string          `json:"operator,omitempty"`      // the airline that last flew it: by the callsign of its last flight, so a leased aircraft shows who flew it, not who owns it
 	OperatorCode string          `json:"operator_code,omitempty"` // that airline's ICAO designator
 	Type         string          `json:"type,omitempty"`
-	TypeManual   bool            `json:"type_manual,omitempty"` // Type was entered by hand
-	FeedType     string          `json:"feed_type,omitempty"`   // what the feeds gave, when a type entered by hand differs
+	TypeManual   bool            `json:"type_manual,omitempty"`  // Type was entered by hand
+	HexMismatch  string          `json:"hex_mismatch,omitempty"` // why the address cannot be this registration's: it lies in another state's block
+	FeedType     string          `json:"feed_type,omitempty"`    // what the feeds gave, when a type entered by hand differs
 	FirstSeen    time.Time       `json:"first_seen,omitzero"`
 	LastSeen     time.Time       `json:"last_seen,omitzero"` // the newest ADS-B position or datalink message
 	LastADSB     time.Time       `json:"last_adsb,omitzero"`
@@ -701,6 +702,9 @@ func (s *Server) airframes(w http.ResponseWriter, r *http.Request) {
 			j.Tail = t // never seen with a registration, but its address gives it away
 		}
 		j.Country, j.CountryCode, _ = regs.CountryFor(a.Hex, j.Tail)
+		if j.Tail != "" {
+			j.HexMismatch = regs.HexMismatch(a.Hex, j.Tail)
+		}
 		j.OperatorCode, j.Operator = s.operatorOf(a.Hex, j.LastFlight)
 		out = append(out, j)
 	}

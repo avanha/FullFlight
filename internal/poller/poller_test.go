@@ -1017,3 +1017,52 @@ func TestProviderRefusalPutsLookupsOnHold(t *testing.T) {
 		t.Errorf("a new poller asked during a hold: %v", pr2.calls)
 	}
 }
+
+// airframes.io gave 9V-SFQ the address 762AD6, which is Pakistan's block: asking the ADS-B sources about it found nothing for a week.
+// An address that cannot be the registration's is not used, nor remembered, so that watch stays unlatched and nothing is asked about it.
+func TestAnAddressInAnotherStatesBlockIsNotLatched(t *testing.T) {
+	st, _ := store.Open(":memory:")
+	defer st.Close()
+	now := time.Date(2026, 11, 20, 14, 0, 0, 0, time.UTC)
+	e, _ := watchlist.Parse("9V-SFQ", now, time.Time{})
+	st.AddWatch(e)
+	f := &fake{byHex: map[string][]adsb.Aircraft{}, byReg: map[string][]adsb.Aircraft{}}
+	lk := &fakeLookup{hex: "762AD6"}
+	p := &Poller{Store: st, ADSB: f, Airframes: lk, Now: func() time.Time { return now }, TrackingEvery: time.Second}
+
+	p.Once(context.Background())
+	if w, _ := st.ListWatches(true); w[0].Hex != "" {
+		t.Errorf("latched to %q", w[0].Hex)
+	}
+	for _, c := range f.calls {
+		if strings.Contains(c, "762AD6") {
+			t.Errorf("the sources were asked about it: %v", f.calls)
+		}
+	}
+	if hex, ok := st.HexForTail("9V-SFQ"); ok {
+		t.Errorf("remembered %q", hex)
+	}
+	// and the registration's own address, when airframes.io has it right, is taken
+	lk.hex = "76CCD1"
+	now = now.Add(2 * time.Hour)
+	p.Once(context.Background())
+	if w, _ := st.ListWatches(true); w[0].Hex != "76CCD1" {
+		t.Errorf("the right address: %q", w[0].Hex)
+	}
+}
+
+// A wrong pairing already stored (from before this check) is not used either.
+func TestAWrongStoredAddressIsNotUsed(t *testing.T) {
+	st, _ := store.Open(":memory:")
+	defer st.Close()
+	now := time.Date(2026, 11, 20, 14, 0, 0, 0, time.UTC)
+	st.RecordAirframe(store.Airframe{Hex: "762AD6", Tail: "9V-SFQ", Source: "airframes.io", LastSeen: now})
+	e, _ := watchlist.Parse("9V-SFQ", now, time.Time{})
+	st.AddWatch(e)
+	f := &fake{byHex: map[string][]adsb.Aircraft{}, byReg: map[string][]adsb.Aircraft{}}
+	p := &Poller{Store: st, ADSB: f, Now: func() time.Time { return now }, TrackingEvery: time.Second}
+	p.Once(context.Background())
+	if w, _ := st.ListWatches(true); w[0].Hex != "" {
+		t.Errorf("latched to the stored %q", w[0].Hex)
+	}
+}

@@ -2384,3 +2384,27 @@ func TestEnteringAnAirframesTypeByHand(t *testing.T) {
 		t.Errorf("after clearing: %s", body)
 	}
 }
+
+// The airframes list says when an aircraft's address cannot be its registration's, as 9V-SFQ's was.
+func TestAnAirframeWithAnAddressFromAnotherStateIsFlagged(t *testing.T) {
+	st, _ := store.Open(":memory:")
+	defer st.Close()
+	clock := time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)
+	ts := httptest.NewServer((&Server{Store: st, Now: func() time.Time { return clock }}).Handler())
+	defer ts.Close()
+	st.RecordAirframe(store.Airframe{Hex: "762AD6", Tail: "9V-SFQ", Source: "airframes.io", LastSeen: clock})
+	st.RecordAirframe(store.Airframe{Hex: "76CCE3", Tail: "9V-SGC", Source: "adsb.lol", LastSeen: clock})
+	_, body := do(t, "GET", ts.URL+"/api/airframes", "")
+	var list []struct {
+		Hex      string `json:"hex"`
+		Mismatch string `json:"hex_mismatch"`
+	}
+	if err := json.Unmarshal([]byte(body), &list); err != nil || len(list) != 2 {
+		t.Fatalf("%v %s", err, body)
+	}
+	for _, a := range list {
+		if bad := a.Hex == "762AD6"; bad != (a.Mismatch != "") || bad && !strings.Contains(a.Mismatch, "Pakistan") {
+			t.Errorf("%s: %q", a.Hex, a.Mismatch)
+		}
+	}
+}

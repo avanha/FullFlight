@@ -332,6 +332,15 @@ const tick = () => new Promise(r => setTimeout(r, 5));
   w.promptAnswer = ''; await typeBtn(rows()[sfq]).onclick(); await tick();
   assert.strictEqual(cell(rows().find(tr => cell(tr, 1).textContent === 'ABB601'), 3).textContent, '', 'cleared');
 
+  // an address that cannot be the registration's is flagged on the hex
+  w.airframes[1].hex_mismatch = '9V-SFQ is a SG registration, but 762AD6 is in the block allocated to Pakistan (PK)';
+  vm.runInContext('load()', w.ctx); await tick();
+  const flagged = rows().filter(tr => cell(tr, 1).className.includes('mismatch'));
+  assert.strictEqual(flagged.length, 1, 'only the airframe with a mismatch is flagged');
+  assert.ok(flagged[0].children[1].title.includes('Pakistan'), 'the reason is on the hex');
+  assert.ok(text(flagged[0].children[1]).includes('wrong address'), 'and a warning beside it');
+  delete w.airframes[1].hex_mismatch;
+
   // no airframes at all
   w.airframes = [];
   await q('#q').oninput(); await w.fetch('/api/airframes'); 

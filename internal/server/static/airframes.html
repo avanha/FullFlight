@@ -21,6 +21,7 @@
   th.on::after { content: " \25BC"; font-size: 9px; } th.on.up::after { content: " \25B2"; }
   td { padding: 7px 8px; border-bottom: 1px solid #eee; vertical-align: top; }
   td.hex { font-family: ui-monospace, monospace; }
+  td.mismatch small.warn { color: #b45309; font-family: system-ui, sans-serif; }
   td small { display: block; color: #777; }
   .watching { color: #070; font-weight: 600; }
   .gone { color: #999; }
@@ -202,6 +203,18 @@ function operatorCell(a) {
   return td;
 }
 
+// The hex, with a warning when it cannot be the registration's: an address in another state's block (airframes.io once gave 9V-SFQ
+// Pakistan's). Nothing is polled by such an address, and its messages are filed under it.
+function hexCell(a) {
+  const td = el('td', 'hex', a.hex);
+  if (a.hex_mismatch) {
+    td.className += ' mismatch';
+    td.append(el('small', 'warn', '\u26A0 wrong address?'));
+    td.title = a.hex_mismatch;
+  }
+  return td;
+}
+
 function row(a) {
   const tr = el('tr', a.hex === openHex ? 'open' : '');
   const reg = el('td');
@@ -221,7 +234,7 @@ function row(a) {
     b.onclick = () => startWatch(a, b);
     watching.append(b);
   }
-  tr.append(reg, el('td', 'hex', a.hex), countryCell(a), typeCell(a), operatorCell(a), flightCell(a), seen, first, watching, noteCell(a));
+  tr.append(reg, hexCell(a), countryCell(a), typeCell(a), operatorCell(a), flightCell(a), seen, first, watching, noteCell(a));
   return tr;
 }
 

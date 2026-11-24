@@ -83,6 +83,7 @@ type Poller struct {
 	searchAt     map[int64]time.Time
 	last         map[int64]time.Time
 	lookedUp     map[string]time.Time
+	warned       map[string]time.Time // registrations whose address was refused as another state's, and when we said so
 	noted        map[string]time.Time
 }
 
@@ -130,6 +131,7 @@ func (p *Poller) defaults() {
 		p.lookups = map[string]int{}
 		p.last = map[int64]time.Time{}
 		p.lookedUp = map[string]time.Time{}
+		p.warned = map[string]time.Time{}
 		p.noted = map[string]time.Time{}
 	}
 }
@@ -420,6 +422,10 @@ func (p *Poller) resolveHex(ctx context.Context, tail string, now time.Time) str
 		return hex
 	}
 	if hex, ok := p.Store.HexForTail(tail); ok {
+		if why := regs.HexMismatch(hex, tail); why != "" {
+			p.warnMismatch(tail, hex, why, "the one we hold", now)
+			return ""
+		}
 		return hex
 	}
 	if p.Airframes == nil || now.Sub(p.lookedUp[tail]) < time.Hour {
@@ -435,10 +441,27 @@ func (p *Poller) resolveHex(ctx context.Context, tail string, now time.Time) str
 		p.Log.Info("airframes.io does not know this registration", "tail", tail)
 		return ""
 	}
+	// airframes.io's records are made by hand and can be wrong: it gave 9V-SFQ (Singapore) the address 762AD6, which is Pakistan's.
+	// An address in another state's block is not this aircraft's: asking the ADS-B sources about it finds nothing, or another
+	// aircraft, and its messages would be filed under the wrong address.
+	if why := regs.HexMismatch(af.ICAO, tail); why != "" {
+		p.warnMismatch(tail, af.ICAO, why, "airframes.io's", now)
+		return ""
+	}
 	if err := p.Store.RecordAirframe(store.Airframe{Hex: af.ICAO, Tail: af.Tail, Type: af.Type, Source: "airframes.io", LastSeen: now}); err != nil {
 		p.Log.Error("record airframe", "err", err)
 	}
 	return af.ICAO
+}
+
+// warnMismatch says, at most once an hour for a registration, that an address was not used because it lies in another state's block.
+func (p *Poller) warnMismatch(tail, hex, why, whose string, now time.Time) {
+	if now.Sub(p.warned[tail]) < time.Hour {
+		return
+	}
+	p.warned[tail] = now
+	p.Log.Warn("not using an address that cannot be this aircraft's", "tail", tail, "hex", hex, "whose", whose, "why", why,
+		"fix", "find the aircraft's real address (a registry or a flight tracker lists it) and watch hex:<address> instead")
 }
 
 // noteAirframe records a sighting's hex/tail pairing, at most hourly per pair.
