@@ -448,7 +448,7 @@ func acPosition(m []string) opsParsed {
 		return opsParsed{}
 	}
 	alt := atof(m[14]) * 100
-	p := &Pos{Lat: lat, Lon: lon, AltFt: &alt, Secs: float64(hh*3600 + mm*60), Basis: BasisDay}
+	p := &Pos{Lat: lat, Lon: lon, AltFt: &alt, Secs: float64(hh*3600 + mm*60), Basis: BasisDay, Minute: true}
 	dir, kt := atof(m[20]), atof(m[21])
 	temp := atof(m[19])
 	if m[18] == "M" {

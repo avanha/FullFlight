@@ -163,6 +163,17 @@ message went) is used, and the message number and flight in front become the mes
 it had arrived plain. A
 `DIS` message type is not recognised yet.
 
+### Times given to the minute
+
+Most airline reports (Alaska, United and Avianca position and weather reports, Air Canada and other AOC position reports, ACMF and
+ARINC position reports, `*POS`, POSRPT) give the time of their position as `HHMM`, with no seconds. The aircraft was somewhere in
+that minute, not at its start. Measured against ADS-B on 3,700 such reports from 30 aircraft, the aircraft reached the reported
+position 0 to 60 s after the stated time, 31 s on average and 32 s at the median, for each kind and airline alike. So a position
+timed to the minute is placed **half a minute after** the time as written, and never later than the message arrived. At 500 kt that
+is the difference between a marker 4 nm behind its track and one on it. The day and hour are settled from the time as written
+(a report of 23:59 that arrives just after midnight is the day before's); positions that carry seconds (FMS position reports, ADS-C,
+REP081) are taken as written. Re-decoding applies it to messages already stored (`-redecode`).
+
 ### Messages delivered days late
 
 A station can deliver a backlog long after the fact, and the app dates most messages by when they arrive. An ADS-C report holds

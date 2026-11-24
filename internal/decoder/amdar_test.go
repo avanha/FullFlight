@@ -20,7 +20,7 @@ func TestWeatherObservations(t *testing.T) {
 		if d := r.Pos.Lat - 47.61; d > 0.001 || d < -0.001 {
 			t.Errorf("climb latitude %v", r.Pos.Lat)
 		}
-		if want := time.Date(2026, 10, 31, 23, 43, 0, 0, time.UTC); !at(r, time.Date(2026, 10, 31, 23, 43, 25, 0, time.UTC)).Equal(want) {
+		if want := time.Date(2026, 10, 31, 23, 43, 25, 0, time.UTC); !at(r, time.Date(2026, 10, 31, 23, 43, 25, 0, time.UTC)).Equal(want) {
 			t.Errorf("climb placed at %v, want %v", at(r, time.Date(2026, 10, 31, 23, 43, 25, 0, time.UTC)), want)
 		}
 	}
@@ -32,7 +32,7 @@ func TestWeatherObservations(t *testing.T) {
 		if d := r.Pos.Lat - 33.0417; d > 0.001 || d < -0.001 {
 			t.Errorf("descent latitude %v", r.Pos.Lat)
 		}
-		if want := time.Date(2026, 10, 30, 5, 44, 0, 0, time.UTC); !at(r, time.Date(2026, 10, 30, 5, 46, 35, 0, time.UTC)).Equal(want) {
+		if want := time.Date(2026, 10, 30, 5, 44, 30, 0, time.UTC); !at(r, time.Date(2026, 10, 30, 5, 46, 35, 0, time.UTC)).Equal(want) {
 			t.Errorf("descent placed at %v, want %v", at(r, time.Date(2026, 10, 30, 5, 46, 35, 0, time.UTC)), want)
 		}
 	}
@@ -44,7 +44,7 @@ func TestWeatherObservations(t *testing.T) {
 		if d := r.Pos.Lat - 46.7517; d > 0.001 || d < -0.001 {
 			t.Errorf("cruise latitude %v", r.Pos.Lat)
 		}
-		if want := time.Date(2026, 10, 31, 23, 52, 0, 0, time.UTC); !at(r, time.Date(2026, 11, 1, 0, 4, 51, 0, time.UTC)).Equal(want) {
+		if want := time.Date(2026, 10, 31, 23, 52, 30, 0, time.UTC); !at(r, time.Date(2026, 11, 1, 0, 4, 51, 0, time.UTC)).Equal(want) {
 			t.Errorf("cruise placed at %v, want %v", at(r, time.Date(2026, 11, 1, 0, 4, 51, 0, time.UTC)), want)
 		}
 	}

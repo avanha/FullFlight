@@ -17,7 +17,7 @@ func TestReports787(t *testing.T) {
 	if r.Summary != "Avianca AV4907 position report LEMD→SKBO 40.637N 3.913W, FL122, M0.470" || r.Identity.Tail != "N781AV" || r.Identity.Flight != "AV4907" {
 		t.Errorf("%q %+v", r.Summary, r.Identity)
 	}
-	if got := r.Pos.At(recv("2026-10-28 21:05:36")); !got.Equal(time.Date(2026, 10, 28, 17, 11, 0, 0, time.UTC)) {
+	if got := r.Pos.At(recv("2026-10-28 21:05:36")); !got.Equal(time.Date(2026, 10, 28, 17, 11, 30, 0, time.UTC)) {
 		t.Errorf("placed at %v, want the time inside it", got)
 	}
 	if *r.Pos.AltFt != 12205 || *r.Wx.TempC != 1 || *r.Wx.WindKt != 7 || *r.Wx.WindDirDeg != 346 { // -14 blows from 346

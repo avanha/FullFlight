@@ -55,7 +55,7 @@ func (o *OpsReport) setFlight(code, tail string) {
 
 // posAt makes the position of a report with a full date; seconds are not kept.
 func posAt(lat, lon float64, altFt *float64, t time.Time) *Pos {
-	return &Pos{Lat: lat, Lon: lon, AltFt: altFt, Secs: float64(int(t.Month())*1000000 + t.Day()*10000 + t.Hour()*100 + t.Minute()), Basis: BasisDate}
+	return &Pos{Lat: lat, Lon: lon, AltFt: altFt, Secs: float64(int(t.Month())*1000000 + t.Day()*10000 + t.Hour()*100 + t.Minute()), Basis: BasisDate, Minute: true}
 }
 
 func parseEngine(text string) (opsParsed, bool) {

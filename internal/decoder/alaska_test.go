@@ -56,7 +56,7 @@ func TestAlaskaPositionReport(t *testing.T) {
 	if w := r.Wx; w == nil || *w.TempC != -48 || *w.WindDirDeg != 278 || *w.WindKt != 32 {
 		t.Errorf("weather %+v", w)
 	}
-	if at := r.Pos.At(time.Date(2026, 10, 30, 5, 51, 30, 0, time.UTC)); !at.Equal(time.Date(2026, 10, 29, 16, 42, 0, 0, time.UTC)) {
+	if at := r.Pos.At(time.Date(2026, 10, 30, 5, 51, 30, 0, time.UTC)); !at.Equal(time.Date(2026, 10, 29, 16, 42, 30, 0, time.UTC)) {
 		t.Errorf("placed at %v", at)
 	}
 }

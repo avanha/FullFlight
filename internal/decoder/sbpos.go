@@ -30,7 +30,7 @@ func parseSBPos(body string, r *Result) {
 		return
 	}
 	alt := float64(atoi(m[9]))
-	r.Pos = &Pos{Lat: lat, Lon: lon, AltFt: &alt, Secs: float64(hh*3600 + mm*60), Basis: BasisDay}
+	r.Pos = &Pos{Lat: lat, Lon: lon, AltFt: &alt, Secs: float64(hh*3600 + mm*60), Basis: BasisDay, Minute: true}
 	temp := float64(atoi(m[10])) / 10
 	dir, kt := float64(atoi(m[11])), float64(atoi(m[12]))
 	w := &Weather{TempC: &temp}

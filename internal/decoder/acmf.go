@@ -81,7 +81,7 @@ func parseACMF(body string, r *Result) {
 	// The message carries one position: the newest, which is the last line.
 	last := pts[len(pts)-1]
 	alt := last.AltFt
-	r.Pos = &Pos{Lat: last.Lat, Lon: last.Lon, AltFt: &alt, Secs: float64(last.SecsInMonth), Basis: BasisMonth}
+	r.Pos = &Pos{Lat: last.Lat, Lon: last.Lon, AltFt: &alt, Secs: float64(last.SecsInMonth), Basis: BasisMonth, Minute: true}
 	if last.WindDirDeg <= 360 && last.WindKt <= 250 {
 		r.Wx = &Weather{WindDirDeg: &last.WindDirDeg, WindKt: &last.WindKt, TempC: &last.TempC}
 	} else {

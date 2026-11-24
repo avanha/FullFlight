@@ -254,7 +254,7 @@ func RedecodeStats(st *store.Store) (stats RedecodeResult, err error) {
 		// Not the stored direction: that may itself have been a guess.
 		decodeInto(st, &m, directionOf(m.AFDir, m.FromHex, m.ToHex, m.Hex))
 		if m.Kind == old.Kind && m.Summary == old.Summary && m.Decoded == old.Decoded && m.Route == old.Route &&
-			m.Suspect == old.Suspect && m.Mismatch == old.Mismatch && m.TimeNote == old.TimeNote && m.TimeFlag == old.TimeFlag && sameFloat(m.Lat, old.Lat) && sameFloat(m.Lon, old.Lon) &&
+			m.Suspect == old.Suspect && m.Mismatch == old.Mismatch && m.TimeNote == old.TimeNote && m.TimeFlag == old.TimeFlag && sameFloat(m.Lat, old.Lat) && sameFloat(m.Lon, old.Lon) && sameTime(m.PosT, old.PosT) &&
 			m.Fixes == old.Fixes && sameFloat(m.WxKt, old.WxKt) && sameFloat(m.WxTemp, old.WxTemp) && sameFloat(m.GS, old.GS) && sameFloat(m.Trk, old.Trk) {
 			continue
 		}
@@ -292,6 +292,10 @@ func RedecodeStats(st *store.Store) (stats RedecodeResult, err error) {
 	}
 	stats.Settle = time.Since(start)
 	return stats, nil
+}
+
+func sameTime(a, b *time.Time) bool {
+	return (a == nil) == (b == nil) && (a == nil || a.Equal(*b))
 }
 
 func sameFloat(a, b *float64) bool {

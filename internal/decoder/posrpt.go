@@ -54,7 +54,7 @@ func parsePOSRPT(body string, r *Result) {
 	}
 	alt := float64(atoi(m[14])) * 100
 	// The time of day with the flight's day of the month: see ResolveDayTime.
-	r.Pos = &Pos{Lat: lat, Lon: lon, AltFt: &alt, Secs: float64(day*100000 + hh*3600 + mm*60), Basis: BasisDayHint}
+	r.Pos = &Pos{Lat: lat, Lon: lon, AltFt: &alt, Secs: float64(day*100000 + hh*3600 + mm*60), Basis: BasisDayHint, Minute: true}
 	dir, kt, temp := float64(atoi(m[19])), float64(atoi(m[20])), float64(atoi(m[21]))
 	if dir < 0 {
 		dir += 360

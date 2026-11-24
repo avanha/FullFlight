@@ -708,7 +708,7 @@ func TestACMFReport(t *testing.T) {
 	if r.Pos.AltFt == nil || *r.Pos.AltFt != 36002 {
 		t.Errorf("alt = %v", r.Pos.AltFt)
 	}
-	if want := time.Date(2026, 10, 30, 22, 41, 0, 0, time.UTC); !r.Pos.At(f.Received).Equal(want) {
+	if want := time.Date(2026, 10, 30, 22, 41, 30, 0, time.UTC); !r.Pos.At(f.Received).Equal(want) {
 		t.Errorf("fix time = %v, want %v", r.Pos.At(f.Received), want)
 	}
 	if r.Wx == nil || *r.Wx.WindDirDeg != 211 || *r.Wx.WindKt != 81 || *r.Wx.TempC != -49.6 {
@@ -730,7 +730,7 @@ func TestACMFReport(t *testing.T) {
 		t.Errorf("points = %d, want 3", len(pts))
 	}
 	near(t, "lon", r.Pos.Lon, -(4 + 12.4/60), 1e-9)
-	if want := time.Date(2026, 10, 27, 12, 39, 0, 0, time.UTC); !r.Pos.At(f.Received).Equal(want) {
+	if want := time.Date(2026, 10, 27, 12, 39, 30, 0, time.UTC); !r.Pos.At(f.Received).Equal(want) {
 		t.Errorf("fix time = %v, want %v", r.Pos.At(f.Received), want)
 	}
 }
@@ -778,7 +778,7 @@ func TestPosReport(t *testing.T) {
 	if r.Pos.AltFt == nil || *r.Pos.AltFt != 38000 {
 		t.Errorf("alt = %v", r.Pos.AltFt)
 	}
-	if want := time.Date(2026, 10, 28, 10, 29, 0, 0, time.UTC); !r.Pos.At(f.Received).Equal(want) {
+	if want := time.Date(2026, 10, 28, 10, 29, 30, 0, time.UTC); !r.Pos.At(f.Received).Equal(want) {
 		t.Errorf("placed at %v, want %v", r.Pos.At(f.Received), want)
 	}
 	if r.Wx == nil || *r.Wx.WindDirDeg != 278 || *r.Wx.WindKt != 62 || *r.Wx.TempC != -60 {
@@ -793,7 +793,7 @@ func TestPosReport(t *testing.T) {
 
 	// Sent on time, it is placed at its own time too, which is the arrival time to within the minute.
 	f, r = load(t, "pos_ontime")
-	if want := time.Date(2026, 10, 30, 10, 14, 0, 0, time.UTC); !r.Pos.At(f.Received).Equal(want) {
+	if want := time.Date(2026, 10, 30, 10, 14, 30, 0, time.UTC); !r.Pos.At(f.Received).Equal(want) {
 		t.Errorf("on time: %v", r.Pos.At(f.Received))
 	}
 	// Climbing, warm: plus and minus temperatures and low flight levels read as numbers.
@@ -847,7 +847,7 @@ func TestPOSRPT(t *testing.T) {
 		t.Errorf("alt = %v", r.Pos.AltFt)
 	}
 	// 19:41 on the 30th, the day the flight is dated, though it arrived at 01:10 on the 31st.
-	if want := time.Date(2026, 10, 30, 19, 41, 0, 0, time.UTC); !r.Pos.At(f.Received).Equal(want) {
+	if want := time.Date(2026, 10, 30, 19, 41, 30, 0, time.UTC); !r.Pos.At(f.Received).Equal(want) {
 		t.Errorf("placed at %v, want %v", r.Pos.At(f.Received), want)
 	}
 	if r.Identity.Tail != "N501DN" || r.Fields["origin"] != "KLAX" || r.Fields["dest"] != "ZSPD" || r.Fields["eta"] != "0925" {
@@ -1023,7 +1023,7 @@ func TestChinaCargoSB(t *testing.T) {
 	near(t, "temp", *r.Wx.TempC, -42, 0)
 	near(t, "wind dir", *r.Wx.WindDirDeg, 196, 0)
 	near(t, "wind kt", *r.Wx.WindKt, 82, 0)
-	if got, want := r.Pos.At(f.Received), time.Date(2026, 10, 30, 21, 54, 0, 0, time.UTC); !got.Equal(want) {
+	if got, want := r.Pos.At(f.Received), time.Date(2026, 10, 30, 21, 54, 30, 0, time.UTC); !got.Equal(want) {
 		t.Errorf("time %v, want %v", got, want)
 	}
 	if r.Fields["origin"] != "KLAX" || r.Fields["dest"] != "ZSPD" {
@@ -1195,7 +1195,7 @@ func TestUPSTopOfDescent(t *testing.T) {
 	if r.Fields["origin"] != "VHHH" || r.Fields["dest"] != "PANC" {
 		t.Errorf("route = %v → %v", r.Fields["origin"], r.Fields["dest"])
 	}
-	if want := time.Date(2026, 10, 31, 21, 24, 0, 0, time.UTC); !r.Pos.At(f.Received).Equal(want) {
+	if want := time.Date(2026, 10, 31, 21, 24, 27, 0, time.UTC); !r.Pos.At(f.Received).Equal(want) {
 		t.Errorf("time = %v, want %v", r.Pos.At(f.Received), want)
 	}
 	if want := "Position report 60.733N 152.683W FL209, M0.664, top of descent VHHH→PANC"; r.Summary != want {
@@ -1363,7 +1363,7 @@ func TestEngineReports(t *testing.T) {
 	// the whole date is in the message, so a report delivered two days late is placed when it happened
 	recv := time.Date(2026, 10, 23, 21, 24, 0, 0, time.UTC)
 	r := dec("<701>IEG\r\n N24993UAL182    ER  72211026232013KDENEDDF4852219 C 40\r\n 370052742842-128 437566 -927391  709 1 5061\r\n  710  754  475457    0ENGD269NOTA 1069\r\n 37001-13072745843 3441-45284945 -01  27\r\nBSM5870000021 641\r\n958959  92261058 8031 64835990\r\n958974  92251060 8112 64855990\r\n 44 41 36700 76300 37000  15 6673 10553 10584\r\n 37 42 36600 55543 36900\r\n  43CLS)505800355800 00)4855472330 000 000 000\r\n 615 609 815 809\r\n -112  -15  0   76 -224 450  -07 000 008\r\n -115  -18  0   76 -237\r\n  00  00  01  00  00  00  01  -0001  0006\r\n  00  00  01  00  00  00  00")
-	if r.Pos == nil || !r.Pos.At(recv).Equal(time.Date(2026, 10, 21, 23, 20, 0, 0, time.UTC)) || r.Identity.Tail != "N24993" || r.Identity.Flight != "UA182" {
+	if r.Pos == nil || !r.Pos.At(recv).Equal(time.Date(2026, 10, 21, 23, 20, 30, 0, time.UTC)) || r.Identity.Tail != "N24993" || r.Identity.Flight != "UA182" {
 		t.Errorf("late report: %+v %+v", r.Pos, r.Identity)
 	}
 	near(t, "lat", r.Pos.Lat, 43.7566, 1e-9)
@@ -1578,5 +1578,33 @@ func TestMaintenanceReports(t *testing.T) {
 	// an escaped ">" is read as one
 	if x, _ = ParseRTR(`<RTR><ITD><FDE disp="y"><MC>3242H371</MC><MD>&gt; SURV ROW/ROP</MD></FDE></ITD></RTR>`); x.Message != "> SURV ROW/ROP" {
 		t.Errorf("message = %q", x.Message)
+	}
+}
+
+// A time given to the minute puts the aircraft somewhere in that minute: half a minute on, on average (measured against ADS-B, the
+// aircraft reached a reported position 0 to 60 s after the time written, 30 s on average, whatever the airline or message). Not later
+// than the message arrived, and a time with seconds is taken as written.
+func TestAPositionTimedToTheMinuteIsPlacedHalfAMinuteOn(t *testing.T) {
+	recv := time.Date(2026, 11, 24, 2, 10, 49, 0, time.UTC)
+	minute := Pos{Secs: float64(2*3600 + 8*60), Basis: BasisDay, Minute: true}
+	if got, want := minute.At(recv), time.Date(2026, 11, 24, 2, 8, 30, 0, time.UTC); !got.Equal(want) {
+		t.Errorf("a minute: %v, want %v", got, want)
+	}
+	if got := minute.At(time.Date(2026, 11, 24, 2, 8, 20, 0, time.UTC)); !got.Equal(time.Date(2026, 11, 24, 2, 8, 20, 0, time.UTC)) {
+		t.Errorf("received before half a minute on: %v", got)
+	}
+	// the day and hour are settled from the time as written, then the half minute added: a report of 23:59 arriving just after midnight
+	// is the day before's, and still before it arrived
+	late := Pos{Secs: float64(23*3600 + 59*60), Basis: BasisDay, Minute: true}
+	if got, want := late.At(time.Date(2026, 11, 24, 0, 1, 10, 0, time.UTC)), time.Date(2026, 11, 23, 23, 59, 30, 0, time.UTC); !got.Equal(want) {
+		t.Errorf("across midnight: %v, want %v", got, want)
+	}
+	exact := Pos{Secs: float64(2*3600 + 8*60), Basis: BasisDay}
+	if got, want := exact.At(recv), time.Date(2026, 11, 24, 2, 8, 0, 0, time.UTC); !got.Equal(want) {
+		t.Errorf("a time with seconds is as written: %v, want %v", got, want)
+	}
+	hour := Pos{Secs: 300, Basis: BasisHour}
+	if got := hour.At(recv); got.Second() != 0 || got.Minute() != 5 {
+		t.Errorf("seconds past the hour: %v", got)
 	}
 }

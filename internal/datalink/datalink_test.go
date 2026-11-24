@@ -854,7 +854,7 @@ func TestPosReportIsPlacedAtItsOwnTime(t *testing.T) {
 		t.Errorf("and not among the messages of the day it arrived: %d", len(again))
 	}
 	m := ms[0]
-	if m.Kind != "pos_report" || m.PosT == nil || !m.PosT.Equal(time.Date(2026, 10, 28, 10, 29, 0, 0, time.UTC)) {
+	if m.Kind != "pos_report" || m.PosT == nil || !m.PosT.Equal(time.Date(2026, 10, 28, 10, 29, 30, 0, time.UTC)) {
 		t.Fatalf("kind %q posT %v", m.Kind, m.PosT)
 	}
 	if m.TimeFlag || !strings.Contains(m.TimeNote, "66h") || !strings.Contains(m.TimeNote, "2026-10-28 10:29Z") {
@@ -869,7 +869,7 @@ func TestPosReportIsPlacedAtItsOwnTime(t *testing.T) {
 	g := fixture(t, "pos_ontime")
 	Ingest(st2, "A762CC", msg(1, g))
 	ms, _ = st2.Messages("A762CC", g.Received.Add(-time.Hour), g.Received.Add(time.Hour), 5)
-	if ms[0].TimeNote != "" || ms[0].TimeFlag || !ms[0].PosT.Equal(time.Date(2026, 10, 30, 10, 14, 0, 0, time.UTC)) {
+	if ms[0].TimeNote != "" || ms[0].TimeFlag || !ms[0].PosT.Equal(time.Date(2026, 10, 30, 10, 14, 30, 0, time.UTC)) {
 		t.Errorf("on time: %q %v %v", ms[0].TimeNote, ms[0].TimeFlag, ms[0].PosT)
 	}
 }
@@ -940,7 +940,7 @@ func TestPOSRPTIsPlacedAtItsOwnTime(t *testing.T) {
 	}
 	ms, _ := st.Messages("A63DFF", time.Date(2026, 10, 30, 19, 0, 0, 0, time.UTC), time.Date(2026, 10, 30, 20, 30, 0, 0, time.UTC), 5) // (listed where it was made)
 	m := ms[0]
-	if m.Kind != "posrpt" || m.PosT == nil || !m.PosT.Equal(time.Date(2026, 10, 30, 19, 41, 0, 0, time.UTC)) || m.Lat == nil {
+	if m.Kind != "posrpt" || m.PosT == nil || !m.PosT.Equal(time.Date(2026, 10, 30, 19, 41, 30, 0, time.UTC)) || m.Lat == nil {
 		t.Fatalf("kind %q posT %v", m.Kind, m.PosT)
 	}
 	if m.TimeFlag || !strings.Contains(m.TimeNote, "5h 29m") {
@@ -1056,5 +1056,28 @@ func TestRedecodeStatsSayHowMuchWasDoneAndHowLong(t *testing.T) {
 	}
 	if (RedecodeResult{}).PerMessage() != 0 || (RedecodeResult{}).PerSecond() != 0 {
 		t.Error("nothing decoded, nothing averaged")
+	}
+}
+
+// A re-decode rewrites a message whose only change is the time its position is placed at (a time given to the minute is placed
+// half a minute on now): without that the stored times would stay as they were.
+func TestRedecodeMovesAPositionWhoseOnlyChangeIsItsTime(t *testing.T) {
+	st := newStore(t)
+	g := fixture(t, "pos_ontime")
+	Ingest(st, "A762CC", msg(1, g))
+	want := time.Date(2026, 10, 30, 10, 14, 30, 0, time.UTC)
+	all, _ := st.AllMessages()
+	old := all[0]
+	before := want.Add(-30 * time.Second)
+	old.PosT = &before // as stored before
+	if err := st.UpdateDecoded(old); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := Redecode(st); err != nil || n == 0 {
+		t.Fatalf("redecode: %d %v", n, err)
+	}
+	ms, _ := st.Messages("A762CC", g.Received.Add(-time.Hour), g.Received.Add(time.Hour), 5)
+	if len(ms) != 1 || ms[0].PosT == nil || !ms[0].PosT.Equal(want) {
+		t.Errorf("after the re-decode: %+v", ms)
 	}
 }

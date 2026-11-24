@@ -104,7 +104,7 @@ func parseAMDAR(text string) (opsParsed, bool) {
 	if best >= 0 {
 		at = pts[best]
 		alt := at.alt
-		r.pos = &Pos{Lat: at.lat, Lon: at.lon, AltFt: &alt, Secs: float64(at.day*100000 + at.secs), Basis: BasisUTCDay}
+		r.pos = &Pos{Lat: at.lat, Lon: at.lon, AltFt: &alt, Secs: float64(at.day*100000 + at.secs), Basis: BasisUTCDay, Minute: true}
 		s += fmt.Sprintf(": %s, %s", latlon(at.lat, at.lon), flightLevel(at.alt))
 	}
 	// When it was taken, for a report with no position to carry the time (a climb whose points have none): the store counts the report

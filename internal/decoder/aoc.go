@@ -115,7 +115,7 @@ func parseFST(body string, r *Result) {
 		lon = -lon
 	}
 	alt := atof(strings.TrimSpace(m[9])) * 100
-	r.Pos = &Pos{Lat: lat, Lon: lon, AltFt: &alt, Secs: float64(hh*3600 + mm*60), Basis: BasisDay}
+	r.Pos = &Pos{Lat: lat, Lon: lon, AltFt: &alt, Secs: float64(hh*3600 + mm*60), Basis: BasisDay, Minute: true}
 	for k, v := range fields {
 		r.Fields[k] = v
 	}
@@ -161,7 +161,7 @@ func parseAOC(body string, r *Result) {
 		return
 	}
 	alt := atof(m[12])
-	r.Pos = &Pos{Lat: lat, Lon: lon, AltFt: &alt, Secs: float64(((day-1)*24+hh)*3600 + mm*60), Basis: BasisMonth}
+	r.Pos = &Pos{Lat: lat, Lon: lon, AltFt: &alt, Secs: float64(((day-1)*24+hh)*3600 + mm*60), Basis: BasisMonth, Minute: true}
 	if dir := atof(m[13]); dir <= 360 {
 		r.Wx = &Weather{WindDirDeg: &dir}
 		r.Fields["wind_dir"] = dir

@@ -111,7 +111,7 @@ func parsePOSRPT83(text string) (opsParsed, bool) {
 	if mach > 0.4 {
 		s += fmt.Sprintf(", M%.3f", mach)
 	}
-	return opsParsed{rep: o, pos: &Pos{Lat: lat, Lon: lon, AltFt: &alt, Secs: secs, Basis: BasisDay}, wx: w, summary: s, tail: m[4]}, true
+	return opsParsed{rep: o, pos: &Pos{Lat: lat, Lon: lon, AltFt: &alt, Secs: secs, Basis: BasisDay, Minute: true}, wx: w, summary: s, tail: m[4]}, true
 }
 
 // The report on label 99:
@@ -243,5 +243,5 @@ func ebResult(reg, origin, dest, event, airline string, fixes []ebFix) opsParsed
 			extra = append(extra, fmt.Sprintf("%02d:%02dZ %s, %s ft", int(f.secs)/3600, int(f.secs)%3600/60, latlon(f.lat, f.lon), groupThousands(int(f.alt))))
 		}
 	}
-	return opsParsed{rep: o, pos: &Pos{Lat: n.lat, Lon: n.lon, AltFt: &n.alt, Secs: n.secs, Basis: BasisDay}, wx: w, summary: s, extra: extra, tail: reg}
+	return opsParsed{rep: o, pos: &Pos{Lat: n.lat, Lon: n.lon, AltFt: &n.alt, Secs: n.secs, Basis: BasisDay, Minute: true}, wx: w, summary: s, extra: extra, tail: reg}
 }

@@ -45,7 +45,7 @@ func parsePosRpt(body string, r *Result) {
 		lon = -lon
 	}
 	alt := float64(atoi(m[11])) * 100
-	r.Pos = &Pos{Lat: lat, Lon: lon, AltFt: &alt, Secs: float64(month*1000000 + day*10000 + hh*100 + mm), Basis: BasisDate}
+	r.Pos = &Pos{Lat: lat, Lon: lon, AltFt: &alt, Secs: float64(month*1000000 + day*10000 + hh*100 + mm), Basis: BasisDate, Minute: true}
 	dir, kt, temp := float64(atoi(m[12])), float64(atoi(m[13])), float64(atoi(m[16]))
 	if m[15] == "M" {
 		temp = -temp
