@@ -1007,6 +1007,20 @@ times in them join the evidence for a flight's route and departure.
     that is not UTC: the same value turns up on flights hours apart, and it sits hours from the real time, so it is shown as
     "ETA 07:06:47 (Aircraft Clock)". Read from two aircraft; what that clock is, we do not know.
 
+- **Cathay Pacific movement messages** (read from B-LRM's and 780AA4's flights). Labels `11` (out), `12` (off), `13` (on) and `31` (arrival time):
+  `OFF,V01,CX 110 20261104 1,YSSY,VHHH,2140,2206,0638,  583` is flight CX110 of 4 November (leg 1) from Sydney to Hong Kong, scheduled for 21:40,
+  off at 22:06, arriving at 06:38, with a number that falls with the flight (591 at the gate, 583 after taxi, 135 on landing: the fuel on board,
+  perhaps in hundreds of kilograms). The out and off are exact times (on the day of the departure, the next if the flight is past midnight), so
+  a message delivered days late is placed when it happened; the off is the flight's departure, and the route is a route report. They sometimes
+  come behind a message number (`M20ACX0561OFF,V01,...`). The link's own `I11`, `I22` and `GDR` messages on the same labels are not read.
+
+- **WestJet** (read from C-FZWS, as WS383 and WS2450; the reports are probably Boeing's and other airlines' 737s may send them too). Label
+  `12`, a position: `N 49.312,W 94.462,34000,160915, 108,.C-FZWS,1640` is the position, the altitude, the time (hhmmss, agreeing with when it
+  arrived), a number that falls by about 0.8 a minute in the cruise (taken as the fuel on board in hundreds of pounds, a guess from what a 737
+  MAX burns), the registration and the time of arrival. Label `Q2`, the arrival time: `   1640 104/DS CYWG` is the time, the fuel figure and
+  the destination (a route report). The airline in the summary is the one of the flight airframes.io tagged the message with.
+  Its `ABS` and `PRG` reports are read as United's and Delta's are (below and above).
+
 - **Southwest** (read from N8528Q, one message so far). Label `22` takeoff report: `OFF02` then `KMDW,KLAS,1820,29.0` (the origin, the
   destination, the time of takeoff, and a number we do not read). It names no flight (airframes.io's tag does), and gives the flight its
   route. The gate, landing and arrival reports are not known yet.

@@ -141,7 +141,20 @@ func parseOps(label, text string) (opsParsed, bool) {
 		}
 		return parseWXRQ(text)
 	case "11", "12", "13", "14":
-		return parseEVAMovement(text)
+		if p, ok := parseEVAMovement(text); ok {
+			return p, true
+		}
+		if p, ok := parseCathayMovement(text); ok {
+			return p, true
+		}
+		if label == "12" {
+			return parseWestJetPosition(text)
+		}
+		return opsParsed{}, false
+	case "31":
+		return parseCathayMovement(text)
+	case "Q2":
+		return parseArrivalTime(text)
 	case "4T", "4Q":
 		return parseACMovement(text)
 	case "49", "17":
