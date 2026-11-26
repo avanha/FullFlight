@@ -15,7 +15,7 @@ var names = map[string]string{
 	"THA": "Thai Airways", "MAS": "Malaysia Airlines", "GIA": "Garuda Indonesia", "PAL": "Philippine Airlines", "HVN": "Vietnam Airlines",
 	"CPA": "Cathay Pacific", "HDA": "Cathay Dragon", "EVA": "EVA Air", "CAL": "China Airlines", "JAL": "Japan Airlines", "ANA": "All Nippon",
 	"KAL": "Korean Air", "AAR": "Asiana", "CCA": "Air China", "CES": "China Eastern", "CSN": "China Southern", "CHH": "Hainan Airlines",
-	"QFA": "Qantas", "ANZ": "Air New Zealand", "VOZ": "Virgin Australia", "JST": "Jetstar", "FJI": "Fiji Airways",
+	"SKW": "SkyWest", "QFA": "Qantas", "ANZ": "Air New Zealand", "VOZ": "Virgin Australia", "JST": "Jetstar", "FJI": "Fiji Airways",
 	"CKK": "China Cargo", "TZP": "Zipair", "FDX": "FedEx", "UPS": "UPS", "NCA": "Nippon Cargo", "CLX": "Cargolux", "AHK": "Air Hong Kong",
 	"GTI": "Atlas Air", "PAC": "Polar Air Cargo", "CKS": "Kalitta Air", "BCS": "European Air Transport",
 }

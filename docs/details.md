@@ -947,6 +947,16 @@ times in them join the evidence for a flight's route and departure.
   destination, the time of takeoff, and a number we do not read). It names no flight (airframes.io's tag does), and gives the flight its
   route. The gate, landing and arrival reports are not known yet.
 
+- **Regional Embraer 175 position reports** (read from N410SY, flying as SkyWest's OO3421; about forty reports from three flights, checked
+  against each other). Label `32`: `P,E,2026-11-26 20:33:13,4540,70681,N 40.309 W 105.041,17096,325,029,-13,381,351,558,2044,`. The
+  time to the second, the position and altitude, then the wind (from 325 degrees at 29 kt), the temperature (-13 C), the ground speed and true airspeed
+  in knots, the Mach number in thousandths, and the time of arrival (UTC), with the fuel and the gross weight, taken to be pounds, at the front
+  (they fall together by the fuel burned, and what is left when the fuel is taken off is the same all flight). What the fields are was worked out from
+  the reports: the ground speed is how fast the position moves between two reports (521 and 508 kt against 515), the difference between it and the true airspeed is the
+  wind's part along the track (94 kt from 353 degrees on a track of 150: 85 kt), and the Mach number is the true airspeed at that temperature.
+  What the `E` after the `P` says is not known. The text does not name the airline: the summary takes it from the flight airframes.io tagged the
+  message with (`SkyWest position report 40.309N 105.041W, FL171, ETA 20:44Z`). The wind draws as a barb on the map.
+
 - **Alaska Airlines** (read from N956AK and checked against its track). Label `80` movement messages: `1101 OFFRP 1388/31 KBUR/KSEA .N956AK`
   with `/OUT 1744/OFF 1804/…/ETA 2004` (left the gate, wheels up, ETA), `ONRP` (`/ON`), `INRANG` (a new ETA near the destination)
   and `FAROUT` (pushback). Door, cargo and acknowledgement messages on the label are left undecoded. On `H1`: the takeoff report

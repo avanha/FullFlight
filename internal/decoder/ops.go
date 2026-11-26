@@ -197,6 +197,8 @@ func parseOps(label, text string) (opsParsed, bool) {
 		return parseTKO(text)
 	case "22":
 		return parseSouthwestOff(text)
+	case "32":
+		return parseRegionalPosition(text)
 	}
 	return opsParsed{}, false
 }
