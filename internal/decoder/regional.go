@@ -24,11 +24,11 @@ import (
 //	2044               the time of arrival, UTC (it moves a few minutes as the flight goes on, and was right for the flights read)
 //
 // The text does not say whose it is (the flight airframes.io tagged it with does, see decodeOps).
-var regionalPosRe = regexp.MustCompile(`^P,([A-Z]),\d{4}-\d{2}-\d{2} (\d{2}):(\d{2}):(\d{2}),(\d+),(\d+),([NS]) (\d{1,2}\.\d+) ([EW]) (\d{1,3}\.\d+),(-?\d+),(\d{3}),(\d{2,3}),(-?\d+),(\d+),(\d+),(\d+),(\d{4}),?$`)
+var regionalPosRe = regexp.MustCompile(`^P,([A-Z]),\d{4}-\d{2}-\d{2} (\d{2}):(\d{2}):(\d{2}),(\d+),(\d+| *),([NS]) (\d{1,2}\.\d+) ([EW]) (\d{1,3}\.\d+),(-?\d+),(\d{3}),(\d{2,3}),(-?\d+),(\d+),(\d+),(\d+),(\d{4}| *),?$`)
 
 func parseRegionalPosition(text string) (opsParsed, bool) {
 	m := regionalPosRe.FindStringSubmatch(strings.TrimSpace(text))
-	if m == nil || hhmm(m[18]) == "" {
+	if m == nil || (strings.TrimSpace(m[18]) != "" && hhmm(m[18]) == "") {
 		return opsParsed{}, false
 	}
 	secs, ok := daySecs(atoi(m[2]), atoi(m[3]), atoi(m[4]))
@@ -43,12 +43,19 @@ func parseRegionalPosition(text string) (opsParsed, bool) {
 	if !ok || lat > 90 || lon > 180 || dir > 360 {
 		return opsParsed{}, false
 	}
-	o := OpsReport{Event: "P", ETA: m[18], Info: map[string]string{"fuel_lb": m[5], "weight_lb": m[6], "ground_speed_kt": m[15], "tas_kt": m[16], "mach": fmt.Sprintf("%.3f", atof(m[17])/1000)}}
-	summary := fmt.Sprintf("%s position report %s, %s, ETA %s", reportStart(o), latlon(lat, lon), flightLevel(alt), hmZ(m[18]))
+	eta, weight := strings.TrimSpace(m[18]), strings.TrimSpace(m[6]) // (both are blank on the ground, and sometimes in the air)
+	o := OpsReport{Event: "P", ETA: eta, Info: map[string]string{"fuel_lb": m[5], "weight_lb": weight, "ground_speed_kt": m[15], "tas_kt": m[16], "mach": fmt.Sprintf("%.3f", atof(m[17])/1000)}}
+	summary := fmt.Sprintf("%s position report %s, %s", reportStart(o), latlon(lat, lon), flightLevel(alt))
+	if eta != "" {
+		summary += ", ETA " + hmZ(eta)
+	}
 	extra := []string{
 		fmt.Sprintf("wind %03.0f\u00b0/%.0fkt, %.0f\u00b0C", dir, kt, temp),
 		fmt.Sprintf("ground speed %s kt, true airspeed %s kt, Mach %.3f", m[15], m[16], atof(m[17])/1000),
-		fmt.Sprintf("fuel %s lb, gross weight %s lb", groupThousands(atoi(m[5])), groupThousands(atoi(m[6]))),
+		fmt.Sprintf("fuel %s lb", groupThousands(atoi(m[5]))),
+	}
+	if weight != "" {
+		extra[2] += fmt.Sprintf(", gross weight %s lb", groupThousands(atoi(weight)))
 	}
 	return opsParsed{rep: o, pos: &Pos{Lat: lat, Lon: lon, AltFt: &alt, Secs: secs, Basis: BasisDay}, wx: &Weather{WindDirDeg: &dir, WindKt: &kt, TempC: &temp}, summary: summary, extra: extra}, true
 }

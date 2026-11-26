@@ -34,6 +34,15 @@ func TestRegionalPositionReport(t *testing.T) {
 	if r, _ := Decode(Message{Label: "32", Text: "P,E,2026-11-26 20:33:13,4540,70681,N 40.309 W 105.041,17096,325,029,-13,381,351,558,2044,", Flight: "OO3421"}); !strings.HasPrefix(r.Summary, "SkyWest position report") {
 		t.Errorf("%q", r.Summary)
 	}
+	// on the ground the weight is blank, and the time of arrival may be
+	r, o = alaska(t, "32", "P,E,2026-11-20 04:18:24,10220,     ,N 37.627 W 122.370,326,334,010,13,154,161,245,0317,")
+	if r.Kind != KindOps || r.Pos == nil || r.Pos.Lat != 37.627 || *r.Pos.AltFt != 326 || o.ETA != "0317" || o.Info["weight_lb"] != "" || strings.Contains(r.Text, "gross weight") || !strings.Contains(r.Text, "fuel 10,220 lb") {
+		t.Errorf("blank weight: %v %+v %q", r.Kind, o, r.Text)
+	}
+	r, o = alaska(t, "32", "P,E,2026-11-20 17:02:59,4950,69243,N 34.547 W 117.104,27076,264,061,-37,428,378,632,    ,")
+	if r.Kind != KindOps || o.ETA != "" || r.Summary != "Airline position report 34.547N 117.104W, FL271" {
+		t.Errorf("blank arrival time: %v %+v %q", r.Kind, o, r.Summary)
+	}
 	for _, bad := range []string{
 		"P,E,2026-11-26 20:33:13,4540,70681,N 40.309 W 105.041,17096,325,029,-13,381,351,558,2560,", // no such time of arrival
 		"P,E,2026-11-26 25:33:13,4540,70681,N 40.309 W 105.041,17096,325,029,-13,381,351,558,2044,", // no such time
