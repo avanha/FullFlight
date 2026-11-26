@@ -87,7 +87,7 @@ const (
 	// for two hours and thirty-nine minutes, then the climb-out).
 	unseenApproachGap = time.Hour
 	unseenApproachNM  = 8.0
-	unseenApproachFt  = 2000.0
+	unseenApproachFt  = 2500.0
 	closeAirportsNM   = 2.5    // how much farther than the nearest an airport may be and still be taken for the one the aircraft left from
 	onFinalFt         = 3000.0 // a single fix this low and this close (onFinalNM) is an approach, with no earlier fix to show it descending
 	onFinalNM         = 3.0
@@ -483,7 +483,7 @@ func segments(st *store.Store, hexAddr string, since, until time.Time, tr *trace
 	for merged := true; merged; {
 		merged = false
 		for i := 0; i+1 < len(segs); i++ {
-			if a, b := segs[i], segs[i+1]; joinable(a, b) || taggedBridge(a, b) {
+			if a, b := segs[i], segs[i+1]; (joinable(a, b) && !taggedApart(st, hexAddr, a, b)) || taggedBridge(a, b) {
 				tr.note("route", "join", a.Start, b.End, "%s: two pieces joined, %s", firstNonEmpty(a.Flight, b.Flight, "unnumbered"), joinReason(a, b))
 				segs[i] = join(a, b)
 				setRoute(&segs[i])
@@ -540,9 +540,10 @@ func segments(st *store.Store, hexAddr string, since, until time.Time, tr *trace
 	if err != nil {
 		return nil, err
 	}
+	owned := manualOwners(segs, manual)
 	for i := range segs {
 		from, to := segs[i].From, segs[i].To
-		applyManualRoute(&segs[i], manual)
+		applyManualRoute(&segs[i], owned[i])
 		if segs[i].From != from || segs[i].To != to {
 			tr.note("manual", "manual-route", segs[i].Start, segs[i].End, "route entered by hand fills in %s > %s (messages gave %q > %q)", segs[i].From, segs[i].To, from, to)
 		}
@@ -590,6 +591,23 @@ func segments(st *store.Store, hexAddr string, since, until time.Time, tr *trace
 		segs[n-1].Latest = true
 	}
 	return segs, nil
+}
+
+// taggedApart reports whether airframes.io tagged an unnumbered piece's messages with another flight's number than the numbered piece beside
+// it has: N8528Q's arrival at Chicago as WN4299, an hour and a half before WN3535 left, is not the start of WN3535 though it has no number
+// of its own. (Messages of a flight's first minutes can still carry the number before it, but a piece tagged so throughout, by at least TagMin
+// messages, is that flight's.)
+func taggedApart(st *store.Store, hexAddr string, a, b Segment) bool {
+	if a.Identified == b.Identified {
+		return false
+	}
+	named, loose := a, b
+	if b.Identified {
+		named, loose = b, a
+	}
+	id, _, ok := taggedFlight(st, hexAddr, loose.Start, loose.End)
+	want, wok := parse(named.Flight)
+	return ok && wok && !same(id, want)
 }
 
 // unreadableCallsign is the ADS-B callsign seen in [from, to] that is not a flight number we can read (British Airways' BAW82DM), or "".
@@ -691,6 +709,26 @@ func splitAtStopovers(segs []Segment, stops []cutStop, ev []store.Evidence, posT
 
 // applyManualRoute fills in the origin and destination of sg that the messages left empty, from the hand-entered
 // route covering it. Where several cover it (a flight that grew to take in two), the newest wins.
+// manualOwners gives each route entered by hand to the one flight that it overlaps most. It was entered for the flight as it stood then,
+// and when that flight has since been divided (N8528Q's arrival at Midway and its departure for Las Vegas, once drawn as one) it belongs
+// to the part it is mostly about, not to every part it touches.
+func manualOwners(segs []Segment, manual []store.ManualRoute) [][]store.ManualRoute {
+	out := make([][]store.ManualRoute, len(segs))
+	for _, m := range manual {
+		best, bestD := -1, time.Duration(0)
+		for i, sg := range segs {
+			lo, hi := maxTime(m.Start, sg.Start), minTime(m.End, sg.End)
+			if d := hi.Sub(lo); !hi.Before(lo) && (best < 0 || d > bestD) {
+				best, bestD = i, d
+			}
+		}
+		if best >= 0 {
+			out[best] = append(out[best], m)
+		}
+	}
+	return out
+}
+
 func applyManualRoute(sg *Segment, manual []store.ManualRoute) {
 	var best *store.ManualRoute
 	for i := range manual {

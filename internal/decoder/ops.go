@@ -195,6 +195,8 @@ func parseOps(label, text string) (opsParsed, bool) {
 		return parseEMR(text)
 	case "24":
 		return parseTKO(text)
+	case "22":
+		return parseSouthwestOff(text)
 	}
 	return opsParsed{}, false
 }

@@ -429,7 +429,9 @@ A flight is a run of sightings of one flight number (callsigns on ADS-B and flig
 - **Positions** attach to the flight they fall in or within an hour of. Positions that name no flight but cluster are shown as an
   *unidentified* flight rather than lost.
 - **Pieces of one flight** that report the same REP081 route are joined (a flight whose number was only logged for its last hours
-  is still one flight).
+  is still one flight). A piece with no number beside a numbered flight is joined to it if close, but not when airframes.io tagged
+  the piece's messages (at least three, all alike) with a different flight's number: N8528Q's arrival at Chicago, tagged WN4299, is not
+  the start of the WN3535 that left an hour and a half later.
 
 ### A flight's route and departure
 
@@ -571,12 +573,13 @@ the ground away from any airport, or only ever on the ground, gets none.
 
 A flight whose messages gave no destination, whose last fix is ADS-B on the ground within 4 nm of an airport after being seen in
 the air, ended there. So did one whose last fix was an approach (in the air within 8 nm of an airport, low, and lower than a fix in
-the ten minutes before, or below 3,000 ft within 3 nm) with nothing heard for the hour after it: many arrivals drop out of coverage on
+the ten minutes before, or below 3,000 ft within 3 nm; "low" is under 2,500 ft, N8528Q's WN4299 at 2,045 ft five miles out) with nothing heard for the hour after it: many arrivals drop out of coverage on
 final (CX174 into Hong Kong, last heard 4 nm out at 650 ft, then nothing for three and a half hours). A last fix that came without an
 altitude takes the one before it, if that is within a minute. The newest flight has no later fix to show the silence: the server's
 landing inference (below) gives it the airport it landed at as its destination, when no message named one. Failing both, a flight followed by another leg after a stop went to where that leg began. The route shows
 it with a tilde (`KDEN~`). This is how the first leg of a flight number reused on the way back (AS421 Seattle to Denver, then
-Denver to Seattle) gets its destination. A route entered by hand replaces it, and a message that names a destination wins.
+Denver to Seattle) gets its destination. A route entered by hand replaces it, and a message that names a destination wins. A route entered by hand belongs to the one flight it overlaps most, if
+the flight has since been divided (it is not copied onto each part).
 
 ### Next-flight chatter
 
@@ -939,6 +942,10 @@ times in them join the evidence for a flight's route and departure.
   - British Airways' progress report (`PRG/DTEGLL,27L,42,070647,/PR1263,250,330,...`, no flight name, with a `/PR` section) has an ETA
     that is not UTC: the same value turns up on flights hours apart, and it sits hours from the real time, so it is shown as
     "ETA 07:06:47 (Aircraft Clock)". Read from two aircraft; what that clock is, we do not know.
+
+- **Southwest** (read from N8528Q, one message so far). Label `22` takeoff report: `OFF02` then `KMDW,KLAS,1820,29.0` (the origin, the
+  destination, the time of takeoff, and a number we do not read). It names no flight (airframes.io's tag does), and gives the flight its
+  route. The gate, landing and arrival reports are not known yet.
 
 - **Alaska Airlines** (read from N956AK and checked against its track). Label `80` movement messages: `1101 OFFRP 1388/31 KBUR/KSEA .N956AK`
   with `/OUT 1744/OFF 1804/…/ETA 2004` (left the gate, wheels up, ETA), `ONRP` (`/ON`), `INRANG` (a new ETA near the destination)

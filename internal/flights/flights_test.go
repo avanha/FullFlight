@@ -1310,3 +1310,58 @@ func TestAFlightFirstHeardClimbingFarFromWhereTheLastLanded(t *testing.T) {
 		}
 	}
 }
+
+// N8528Q, 26 November: WN4299 came in to Midway (heard by ACMF reports only, the last 2,045 ft and five miles out), and an hour and a half
+// later WN3535 left Midway for Las Vegas, first heard at its takeoff and then by ADS-B and the number only well on its way. The arrival was
+// taken for the first part of WN3535 and the two drawn as one flight.
+func TestAnArrivalHeardOnlyByMessagesIsNotTheStartOfTheNextFlight(t *testing.T) {
+	acmf := func(r *rig, tm time.Time, tag string, lat, lon, alt float64) {
+		r.msg(store.Message{T: tm.Add(time.Minute), Kind: "acmf_report", Decoded: "{}", Lat: &lat, Lon: &lon, AltFt: &alt, PosT: &tm, AFFlight: tag})
+	}
+	build := func(tagged bool, lastAlt float64) []Segment {
+		r := newRig(t)
+		arr, dep := "", ""
+		if tagged {
+			arr, dep = "WN4299", "WN3535"
+		}
+		for i, p := range []struct{ lat, lon, alt float64 }{{41.133, -89.112, 18112}, {41.310, -88.670, 9821}, {41.378, -88.503, 6886}, {41.588, -88.053, 4629}, {41.725, -87.827, lastAlt}} {
+			acmf(r, at(0, 16, 33).Add(time.Duration(i)*4*time.Minute), arr, p.lat, p.lon, p.alt)
+		}
+		// the takeoff from Midway at 18:20, and the climb
+		for i, p := range []struct{ lat, lon, alt float64 }{{41.792, -87.740, 1022}, {41.805, -87.728, 2194}, {41.827, -87.760, 2826}, {41.823, -87.788, 3680}, {41.803, -87.980, 8438}, {41.802, -88.237, 13165}} {
+			acmf(r, at(0, 18, 20).Add(time.Duration(i)*time.Minute), dep, p.lat, p.lon, p.alt)
+		}
+		// ADS-B, with its number, an hour and a half on
+		spread(at(0, 19, 57), 35*time.Minute, 5*time.Minute, func(x time.Time) { r.said(x, "WN3535"); r.air(x, "SWA3535", 39.5, -106.0, 36000, false) })
+		return r.segments()
+	}
+	// tagged WN4299 throughout, and not low enough to have been seen landing: the tag alone keeps it apart
+	segs := build(true, 12000)
+	if len(segs) != 2 || segs[0].Flight != "WN4299" || !segs[0].FlightFromAF || segs[1].Flight != "WN3535" || !segs[1].Start.Equal(at(0, 18, 20)) {
+		t.Errorf("tagged: %s %+v", names(segs), segs)
+	}
+	// untagged, the arrival's last fix 2,045 ft and five miles out, then nothing for hours before a climb-out from there: it landed
+	segs = build(false, 2045)
+	if len(segs) != 2 || segs[1].Flight != "WN3535" || !segs[1].Start.Equal(at(0, 18, 20)) || segs[1].From != "KMDW" || !segs[1].FromSeen {
+		t.Errorf("untagged: %s %+v", names(segs), segs)
+	}
+}
+
+// A route entered by hand for a flight that has since been divided belongs to the part it is mostly about, not to each part it touches.
+func TestARouteEnteredForAFlightThatWasDividedGoesToOnePart(t *testing.T) {
+	r := newRig(t)
+	spread(at(0, 2, 0), 2*time.Hour, 30*time.Minute, func(x time.Time) { r.said(x, "CX110"); r.fix(x) })
+	spread(at(0, 12, 0), 5*time.Hour, 30*time.Minute, func(x time.Time) { r.said(x, "CX111"); r.fix(x) })
+	segs := r.segments()
+	if len(segs) != 2 {
+		t.Fatalf("setup: %s", names(segs))
+	}
+	// entered when they were one flight: from the first's start to the second's end, mostly the second
+	if err := r.st.SetManualRoute(hex, segs[0].Start, segs[1].End, "KMDW", "KLAS", at(1, 0, 0)); err != nil {
+		t.Fatal(err)
+	}
+	segs = r.segments()
+	if segs[0].From != "" || segs[0].FromManual || segs[1].From != "KMDW" || segs[1].To != "KLAS" || !segs[1].FromManual {
+		t.Errorf("%+v / %+v", segs[0], segs[1])
+	}
+}
