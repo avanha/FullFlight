@@ -1400,7 +1400,6 @@ func TestDescribeWhatWeCannotDecode(t *testing.T) {
 		{"H1", "down", "          HAM53-21CS-2024\r\nSW6 42 CCS HOSTED APPS OSS         BCG5B-CCS0-04K1\r\nSW7 21 PECS OPS                    HAM55-21PE-2014\r\nSW8 24 PDMD AMI                    BCG4B-7870-0014\r\nSW9 24 PDOM OPS        ", "unknown", "Software and hardware status table (label H1, not decoded)"},
 		{"H1", "down", "RESREQ/AK,1158AF6", "unknown", "Acknowledgement (label H1, not decoded)"},
 		{"4C", "up", "-FSQ CA01", "unknown", "Air Canada company message FSQ (no text) (label 4C, not decoded)"},
-		{"H1", "down", "PRG/FNDAL946/DTKLAX,24R,76,002900,29B4DA", "unknown", "Progress report DAL946: to KLAX, runway 24R (label H1, not decoded)"},
 		{"H1", "down", "021 641\r\n958959  92261058 8031 64835990\r\n958974  92251060 8112 64855990\r\n 44 41 36700 76300 37000  15 6673 10553 10584\r\n 37 42 36600 55543 36900\r\n  43CLS)505800355800 00)4855472330 000 000 000\r\n 615 609 815", "unknown", "Numeric data block (label H1, 192 characters, not decoded)"},
 		{"H1", "down", ".BLVBOCR 240501\r\nDFD\r\nAN N393DA\r\n- #DFXCM 99 2FSAHMRN 0", "unknown", "Ground request for aircraft data (label H1, not decoded)"},
 		{"H1", "down", "................................................\r\n.......................................................\r\n.......................................................\r\n..........................................", "unknown", "Blank or padding data (label H1)"},

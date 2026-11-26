@@ -11,7 +11,7 @@ import (
 var (
 	// ARINC 702 FMS position report: POS<N|S><lat><E|W><lon>,<wpt>,<time>,<FL>,<next>,<eta>,<next+1>,...
 	posnRe  = regexp.MustCompile(`^POS([NS])(\d{2})(\d{3})([EW])(\d{3})(\d{3})(,|$)`)
-	afnRe   = regexp.MustCompile(`^/([A-Z0-9]{7})\.AFN/(.*)$`)
+	afnRe   = regexp.MustCompile(`^/([A-Z0-9]{4,7})\.AFN/(.*)$`)
 	datisRe = regexp.MustCompile(`^/([A-Z0-9]{4,7})\.TI2/\d{3}([A-Z0-9]{4})([A-Z])`)
 	mediaRe = regexp.MustCompile(`^0([EL])([A-Z0-9])(\d{6})([A-Z0-9]*)/?$`)
 	// REP081 has a header naming the route and then one sample per minute or so: the older form carries one (A06/NX), the

@@ -20,7 +20,11 @@ import (
 var (
 	acmfHeader = regexp.MustCompile(`^[A-Z]{2}\d{4}[A-Z]{2}_\d\s*,\s*(\d+),\s*([A-Z0-9-]+)\s*,\s*([A-Z0-9]+)\s*,\s*(\d+),(\d{6}),(\d{2}:\d{2}:\d{2}),([A-Z]{4}),([A-Z]{4}),\s*(\d+)`)
 	// lat, lon (degrees and tenths of minutes), DDHHMM, altitude ft, SAT C, wind from and knots, phase.
-	acmfPoint = regexp.MustCompile(`(?m)^([NS])(\d{2})(\d{2}\.\d),([EW])(\d{3})(\d{2}\.\d),(\d{2})(\d{2})(\d{2}),\s*(-?\d+),\s*(-?\d+(?:\.\d)?),(\d{1,3}),(\d{1,3}),([A-Z]{0,2}),`)
+	acmfPoint = regexp.MustCompile(`(?m)^([NS])(\d{2})(\d{2}\.\d),([EW])(\d{3})(\d{2}\.\d),(\d{2})(\d{2})(\d{2}),\s*(-?\d+),\s*([+-]?\d+(?:\.\d)?),(\d{1,3}),(\d{1,3}),([A-Z]{0,2}),`)
+	// The other header, "ABS026BA_C      ,B7378MAX ,261126,WS383 ,CYYZ,CYWG,0679,BCG27-S200-0011" (WestJet's) or "ABS026AA_N17362,B737N17-6261030,UA    ,KIAH,KOKC,1949,BCG2E-S200-0009" (United's):
+	// the registration, the type, a date, the flight (UA leaves out its number), the route, a number, and the software part number.
+	acmfABSHeader = regexp.MustCompile(`^ABS\d{3}[A-Z]{2}_([^,\r\n]*),[^\r\n]*?,([A-Z]{4}),([A-Z]{4}),\s*\d+,\s*BCG`)
+	acmfFlight    = regexp.MustCompile(`^(?:[A-Z][A-Z0-9]|[0-9][A-Z])\d{1,4}$`) // (two characters with a letter in them, and the number: not 0679)
 )
 
 var acmfPhases = map[string]string{"ER": "en route", "CL": "climb", "DC": "descent"}
@@ -47,6 +51,17 @@ func parseACMF(body string, r *Result) {
 		r.Fields["elapsed_s"], _ = strconv.Atoi(m[9]) // counts seconds; its zero point is not known
 		r.Fields["report_no"], _ = strconv.Atoi(m[1])
 		r.Fields["leg_no"], _ = strconv.Atoi(m[4])
+	}
+	if m := acmfABSHeader.FindStringSubmatch(body); m != nil {
+		if tail := strings.TrimSpace(m[1]); len(tail) >= 4 { // (WestJet writes "C" for C-FZWS)
+			r.Identity.Tail = tail
+		}
+		r.Fields["origin"], r.Fields["dest"] = m[2], m[3]
+		for _, f := range strings.Split(strings.SplitN(body, "\n", 2)[0], ",")[1:] {
+			if f = strings.TrimSpace(f); acmfFlight.MatchString(f) && !strings.HasPrefix(f, "BC") {
+				r.Identity.Flight = f
+			}
+		}
 	}
 	atof := func(s string) float64 { v, _ := strconv.ParseFloat(s, 64); return v }
 	atoi := func(s string) int { v, _ := strconv.Atoi(s); return v }

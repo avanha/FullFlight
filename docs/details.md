@@ -1090,6 +1090,15 @@ FEW022 BKN030 OVC060, 26/22 °C, QNH 29.88". A METAR uplinked to the aircraft (l
 drawn on the map, but D-ATIS requests and replies show the airports they name. A **data link disconnect** (`.DIS.`) is shown as
 such, with the aircraft's registration; the two-character code in it is kept but not interpreted.
 
+A message on label H1 that is not read as it stands is read again without a **sublabel header** (`#M1B`, `#DFB`, `- #MD`: a hash and three
+characters, at the start or behind a message number and flight), which was in front of FMS position reports, ABS reports and progress reports.
+An AFN logon from a ground station with a four letter address (`CZYZ.AFN/FMH...`, not seven) is read. A progress report with the flight first
+(`PRG/FNWJA383/DTCYWG,18O,101,...`, Delta's and WestJet's) is read like the others; its third number is the altitude in hundreds of feet (101 at
+FL101 on the way down, 370 in the cruise). An ACMF report with the **ABS header** (`ABS026BA_C ,B7378MAX ,261126,WS383 ,CYYZ,CYWG,0679,BCG27-...`
+WestJet's, or United's `ABS026AA_N17362,B737N17-...,UA ,KIAH,KOKC,...`) gives its route and, where it has one, its flight and registration; and
+a warm outside temperature written with a plus sign (`+03.3`), which left the low-altitude reports of a flight unread, is read. An `ABS` position
+report of several lines whose last line was cut off where its ACARS block ended is read up to the line before.
+
 These formats are read from samples, not specifications. Stored messages show them after `fullflight -redecode`.
 
 ## Oceanic clearances

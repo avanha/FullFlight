@@ -88,7 +88,7 @@ var (
 	// (a registration of seven characters, B-16783, fills the aircraft address and leaves no padding dot behind the application: .AT1B-16783)
 	ownerAddr = regexp.MustCompile(`^/[A-Z0-9]{7}\.([A-Z0-9]{3})(?:\.|[A-Z0-9-])`)
 	// Some VDL2 traffic arrives with the leading "/" missing.
-	noSlashARINC = regexp.MustCompile(`^[A-Z0-9]{7}\.(ADS|AT1|CR1|CC1|DR1|AFN|TI2)[./A-Z0-9-]`)
+	noSlashARINC = regexp.MustCompile(`^[A-Z0-9]{4,7}\.(ADS|AT1|CR1|CC1|DR1|AFN|TI2)[./A-Z0-9-]`)
 )
 
 // SplitPrefix separates the 4-char message number + 6-char flight ID that
@@ -96,7 +96,7 @@ var (
 // returned unchanged. As a fallback, everything before a "/" in the first 10
 // characters is treated as prefix.
 func SplitPrefix(text string) (prefix, body string) {
-	if bodyAnchor.MatchString(text) {
+	if bodyAnchor.MatchString(text) || noSlashARINC.MatchString(text) { // (a ground address of four letters, KUSA.AFN/..., is not a prefix)
 		return "", text
 	}
 	if len(text) > 10 && flightID.MatchString(text[4:10]) && bodyAnchor.MatchString(text[10:]) {
@@ -184,6 +184,34 @@ func classify(label, body string) (Kind, string, Direction) {
 // it applies, and runs our own parsers for the rest. Identity is always derived
 // from the raw text, never from airframes.io metadata.
 func Decode(m Message) (Result, error) {
+	r, err := decodeOnce(m)
+	if err != nil || r.Kind != KindUnknown {
+		return r, err
+	}
+	// A label H1 message may carry a sublabel header, "#M1B" or "- #MD" (the two characters of the sublabel and one of the format): a body
+	// with one that is not read as it stands is read without it (UA's and WestJet's reports are sent both ways).
+	if t, ok := withoutSublabel(m.Text); ok {
+		m.Text = t
+		if r2, err2 := decodeOnce(m); err2 == nil && r2.Kind != KindUnknown {
+			return r2, nil
+		}
+	}
+	return r, nil
+}
+
+// subHeaderRe is a sublabel header: "#" and three letters or digits, at the start of the text or behind a message number and flight.
+var subHeaderRe = regexp.MustCompile(`^((?:- )?|[A-Z0-9]{4}[A-Z0-9]{2}\d{4})#[A-Z0-9]{3}`)
+
+// withoutSublabel is the text without its sublabel header, if it has one.
+func withoutSublabel(text string) (string, bool) {
+	m := subHeaderRe.FindStringSubmatch(text)
+	if m == nil {
+		return "", false
+	}
+	return strings.TrimPrefix(m[1], "- ") + text[len(m[0]):], true
+}
+
+func decodeOnce(m Message) (Result, error) {
 	var wrapped Identity // the message number and flight in a satellite header, if there was one
 	if inner, label, prefix, ok := unwrapSatcom(m.Text); ok {
 		m.Text = inner

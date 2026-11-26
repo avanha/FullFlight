@@ -119,6 +119,9 @@ func parseABS(text string) (opsParsed, bool) {
 		}
 		m := absLineRe.FindStringSubmatch(line)
 		if m == nil {
+			if len(fixes) > 0 && !strings.Contains(strings.TrimSpace(line), "--") {
+				break // the last line of a block, cut short where the block ended (a whole one ends in "--")
+			}
 			return opsParsed{}, false
 		}
 		run := m[2] // the longitude, then the time (4) and the altitude (6)
