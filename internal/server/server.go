@@ -980,9 +980,9 @@ type atisAirport struct {
 }
 
 // A D-ATIS request ("D-ATIS arrival request for CYVR", or "D-ATIS request for YSSY, YMML" from Qantas) or the
-// broadcast sent back ("D-ATIS arrival information P for PHNL: 060°/8 kt ..."), or Qantas asking for METARs or TAFs
+// broadcast sent back ("D-ATIS arrival information P for PHNL: 060°/8 kt ..."), or a request of another type than arrival or departure ("D-ATIS C request for KDEN"), or Qantas asking for METARs or TAFs
 // ("Weather request (METAR) for YPPH, YSSY"), which the map treats the same way.
-var atisSummary = regexp.MustCompile(`^(?:D-ATIS (?:(arrival|departure) )?(?:request|information(?: [A-Z])?)|Weather request \((METAR|TAF)\)) for ([A-Z0-9]{4}(?:, [A-Z0-9]{4})*)`)
+var atisSummary = regexp.MustCompile(`^(?:D-ATIS (?:(arrival|departure|[A-Z]) )?(?:request|information(?: [A-Z])?)|Weather request \((METAR|TAF)\)) for ([A-Z0-9]{4}(?:, [A-Z0-9]{4})*)`)
 
 // atisAirportsOf finds the airports a D-ATIS message or METAR request names (from its summary), those we know where to put.
 func atisAirportsOf(m store.Message) []atisAirport {

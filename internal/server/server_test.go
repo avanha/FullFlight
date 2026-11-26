@@ -1545,6 +1545,8 @@ func TestMessagesDATISAirport(t *testing.T) {
 	st.AddMessage(store.Message{ID: 5, Hex: "C023C8", T: now.Add(-20 * time.Minute), Label: "A9", Text: "e", Kind: "weather_report", Summary: "D-ATIS arrival information P for PHNL: 060°/8 kt, 10 SM"})
 	st.AddMessage(store.Message{ID: 6, Hex: "C023C8", T: now.Add(-10 * time.Minute), Label: "5U", Text: "f", Kind: "ops_report", Summary: "Weather request (METAR) for YPPH, YSSY"})
 	st.AddMessage(store.Message{ID: 7, Hex: "C023C8", T: now.Add(-5 * time.Minute), Label: "5U", Text: "g", Kind: "ops_report", Summary: "Weather request (TAF) for YSSY"})
+	st.AddMessage(store.Message{ID: 8, Hex: "C023C8", T: now.Add(-4 * time.Minute), Label: "B9", Text: "h", Kind: "datis_request", Summary: "D-ATIS C request for KDEN"})
+	st.AddMessage(store.Message{ID: 9, Hex: "C023C8", T: now.Add(-3 * time.Minute), Label: "B9", Text: "i", Kind: "datis_request", Summary: "D-ATIS T request for KMCO"})
 	ts := httptest.NewServer((&Server{Store: st, Now: func() time.Time { return now }}).Handler())
 	defer ts.Close()
 	_, body := do(t, "GET", ts.URL+"/api/messages/C023C8", "")
@@ -1555,8 +1557,12 @@ func TestMessagesDATISAirport(t *testing.T) {
 			Lat, Lon             float64
 		} `json:"airports"`
 	}
-	if err := json.Unmarshal([]byte(body), &ms); err != nil || len(ms) != 7 {
+	if err := json.Unmarshal([]byte(body), &ms); err != nil || len(ms) != 9 {
 		t.Fatalf("%v: %s", err, body)
+	}
+	// a request of another type (C and T are sent as well as A and D) is marked as well, and says its type
+	if len(ms[7].Airports) != 1 || ms[7].Airports[0].Code != "KDEN" || ms[7].Airports[0].Type != "C" || len(ms[8].Airports) != 1 || ms[8].Airports[0].Code != "KMCO" || ms[8].Airports[0].Type != "T" {
+		t.Errorf("C and T requests: %+v %+v", ms[7].Airports, ms[8].Airports)
 	}
 	if len(ms[0].Airports) != 1 || ms[0].Airports[0].Code != "RJBB" || ms[0].Airports[0].IATA != "KIX" || ms[0].Airports[0].Type != "arrival" || ms[0].Airports[0].Lat < 34 || ms[0].Airports[0].Lat > 35 {
 		t.Errorf("RJBB request: %+v", ms[0].Airports)

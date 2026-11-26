@@ -474,6 +474,13 @@ list, to select it: the airports it asked about then get a violet ring and a dra
 in if they are out of view (once for each message picked, not at every refresh). The airports are shown only for the selected
 message.
 
+A request is `/KDEN.TI2/024KDENC4135`: the ground station, a sequence number, the airport, a letter for the kind of ATIS asked for, and a
+four-digit check. `A` is the arrival ATIS and `D` the departure one. `C` and `T` are also sent (by airlines' own avionics: the same aircraft
+sends C at one airport and A at another); the airport is marked for them as well, and the summary says the letter ("D-ATIS C request for
+KDEN"). What they ask for is not known: a C request is answered with the airport's ATIS like any other (KSEA's "arrival information G"), so it
+is probably the combined ATIS of an airport that has one, but that is a guess. The airports of a request are found from its summary, so the
+ones already stored are marked without a re-decode.
+
 ### Entering a route by hand
 
 When the messages never gave a flight's origin or destination, pick the flight in the **Flights** selector and press **Set
