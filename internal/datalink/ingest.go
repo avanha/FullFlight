@@ -70,7 +70,7 @@ func decodeInto(st *store.Store, m *store.Message, dir decoder.Direction) {
 		m.TimeNote, m.TimeFlag = "", false
 	}
 
-	res, err := decoder.Decode(decoder.Message{Label: m.Label, Dir: dir, Text: m.Text})
+	res, err := decoder.Decode(decoder.Message{Label: m.Label, Dir: dir, Text: m.Text, Flight: m.AFFlight})
 	if err != nil {
 		// Keep the raw message even if decoding fails.
 		m.Kind, m.Summary = string(decoder.KindUnknown), "decode error: "+err.Error()

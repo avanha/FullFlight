@@ -954,7 +954,10 @@ times in them join the evidence for a flight's route and departure.
   (`APM`, read as United's is, behind a line holding a message number) and the `ABS` position report, a cousin of `EB` whose fields
   are wider: latitude and longitude in thousandths of a degree, the time, a six digit altitude, the temperature and the wind. The
   flight is "AS" and its number; only the performance report spells the callsign. A later block of a long `ABS` message has no
-  header and is not read. Positions agree with ADS-B to the minute.
+  header and is not read. Positions agree with ADS-B to the minute. The `ABS` report is not Alaska's alone (United and WestJet send the same
+  format, and WestJet's C-FZWS writes just `C` for its registration), so the airline named at the start of its summary is that of the flight
+  airframes.io tagged the message with (`WestJet position report CYWG→MMPR`), "Airline" when there is no tag, and a registration under four
+  characters is ignored.
   **Performance report numbers** (`APM`, United, Alaska, Air Canada, Avianca): the report also gives the Mach number, the total air
   temperature (read as total, not static: it is warmer than a static one could be at that Mach and altitude), the gross weight in pounds
   (the weights suit the types, and match United's own final weights) and the fuel flow of the two engines (units not given, shown as

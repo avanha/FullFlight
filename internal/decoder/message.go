@@ -45,6 +45,9 @@ type Message struct {
 	Label string
 	Dir   Direction
 	Text  string
+	// Flight is the flight number the transport tagged the message with (airframes.io's), which may be empty. It is used only to name the
+	// airline of a report whose text does not (the position report several airlines send in one format), never to say what a report is.
+	Flight string
 }
 
 type Identity struct {

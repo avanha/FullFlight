@@ -649,6 +649,16 @@ func decodeOps(m Message) (Result, bool) {
 			return Result{}, false
 		}
 	}
+	if p.rep.Airline == "" && m.Flight != "" { // a report that does not name its airline: the flight it was tagged with does
+		if icao, _ := airlines.Forms(m.Flight); len(icao) >= 3 {
+			if name, ok := airlines.Name(icao[:3]); ok {
+				p.rep.Airline = name
+				if strings.HasPrefix(p.summary, "Airline ") {
+					p.summary = name + p.summary[len("Airline"):]
+				}
+			}
+		}
+	}
 	r := Result{Kind: KindOps, Label: m.Label, Dir: m.Dir, Prefix: prefix, Body: strings.TrimSpace(body), Fields: map[string]any{"ops": p.rep}, Pos: p.pos, Wx: p.wx, Identity: parsePrefix(prefix)}
 	if r.Dir == Unknown {
 		r.Dir = Downlink
@@ -656,7 +666,7 @@ func decodeOps(m Message) (Result, bool) {
 			r.Dir = Uplink
 		}
 	}
-	if p.tail != "" {
+	if len(p.tail) >= 4 { // (WestJet's C-FZWS sends "C" in the field: that is not a registration)
 		r.Identity.Tail = p.tail
 	}
 	switch {

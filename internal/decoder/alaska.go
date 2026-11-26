@@ -134,5 +134,5 @@ func parseABS(text string) (opsParsed, bool) {
 	if len(fixes) == 0 {
 		return opsParsed{}, false
 	}
-	return ebResult(h[1], h[2], h[3], "ABS", "Alaska", fixes), true
+	return ebResult(h[1], h[2], h[3], "ABS", "", fixes), true // (the text does not say whose it is: Alaska's and WestJet's read alike)
 }

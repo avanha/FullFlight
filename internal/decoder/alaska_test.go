@@ -1,6 +1,7 @@
 package decoder
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -58,5 +59,23 @@ func TestAlaskaPositionReport(t *testing.T) {
 	}
 	if at := r.Pos.At(time.Date(2026, 10, 30, 5, 51, 30, 0, time.UTC)); !at.Equal(time.Date(2026, 10, 29, 16, 42, 30, 0, time.UTC)) {
 		t.Errorf("placed at %v", at)
+	}
+}
+
+// The same report from WestJet's C-FZWS: its text does not say whose it is (nor, in the registration field, what the registration is, "C"),
+// so the airline is the one of the flight airframes.io tagged it with, and the report is not Alaska's.
+func TestTheABSPositionReportIsNamedForTheFlightItWasTaggedWith(t *testing.T) {
+	text := "ABS001DA_C       CYWGMMPR813\r\n 39851-1043152032033999-558347058XA0IH-0190250000--\r\n"
+	for flight, want := range map[string]string{"WS2450": "WestJet position report CYWG", "AS0485": "Alaska position report CYWG", "": "Airline position report CYWG"} {
+		r, err := Decode(Message{Label: "H1", Text: text, Flight: flight})
+		if err != nil || r.Kind != KindOps || !strings.HasPrefix(r.Summary, want) {
+			t.Errorf("tagged %q: %v %q", flight, err, r.Summary)
+		}
+		if r.Identity.Tail != "" {
+			t.Errorf("a registration of %q: %q", "C", r.Identity.Tail)
+		}
+		if o, _ := r.Fields["ops"].(OpsReport); o.Origin != "CYWG" || o.Dest != "MMPR" || r.Pos == nil || r.Pos.Lat != 39.851 || r.Pos.Lon != -104.315 {
+			t.Errorf("%+v %+v", o, r.Pos)
+		}
 	}
 }

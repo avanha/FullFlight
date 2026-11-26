@@ -82,7 +82,7 @@ func joinBlocks(run []store.Message) (store.Message, bool) {
 	case "down":
 		dir = decoder.Downlink
 	}
-	res, err := decoder.Decode(decoder.Message{Label: first.Label, Dir: dir, Text: text.String()})
+	res, err := decoder.Decode(decoder.Message{Label: first.Label, Dir: dir, Text: text.String(), Flight: first.AFFlight})
 	if err != nil {
 		return store.Message{}, false
 	}
