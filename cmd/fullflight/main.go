@@ -20,6 +20,7 @@ import (
 	"github.com/avanha/fullflight/internal/airframes"
 	"github.com/avanha/fullflight/internal/config"
 	"github.com/avanha/fullflight/internal/datalink"
+	"github.com/avanha/fullflight/internal/heard"
 	"github.com/avanha/fullflight/internal/history"
 	"github.com/avanha/fullflight/internal/navdata"
 	"github.com/avanha/fullflight/internal/poller"
@@ -199,6 +200,12 @@ func main() {
 	go fetcher.Run(ctx)
 
 	api := &server.Server{Store: st, Nav: nav, Username: cfg.Auth.Username, Password: cfg.Auth.Password, StationList: afClient}
+	if cfg.StationOn() {
+		api.Heard = &heard.Tracker{Async: true, Source: afClient, ADSB: adsbClient, Ident: cfg.Station.Ident, ID: cfg.Station.ID, Refresh: cfg.Station.Refresh,
+			Decode: func(hex string, raw airframes.Message) (store.Message, bool) { return datalink.Decode(st, hex, raw) }}
+		api.HeardMinutes = cfg.Station.Minutes
+		log.Info("following your own station", "ident", cfg.Station.Ident, "id", cfg.Station.ID, "window_minutes", cfg.Station.Minutes)
+	}
 	if cfg.Backfill.Enabled {
 		if fi, err := os.Stat(cfg.Backfill.CacheDir); err != nil || !fi.IsDir() {
 			log.Warn("backfill cache directory is not there; backfill will fail until it is", "dir", cfg.Backfill.CacheDir, "err", err)

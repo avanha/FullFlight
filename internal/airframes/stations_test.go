@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -73,5 +74,65 @@ func TestStationsProblems(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), c.want) || (c.code == 429) != errors.As(err, &rl) || (rl != nil && rl.RetryAfter != 30*time.Second) {
 			t.Errorf("%s: %v", name, err)
 		}
+	}
+}
+
+// The messages one station delivered are asked for with station_ids (the numeric id): station, stationId, station_id, stationIdent and ident are
+// ignored by airframes.io and answer with every station's messages. A full page is paged back with before_id.
+func TestStationMessagesAreAskedForByNumber(t *testing.T) {
+	var got url.Values
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = r.URL.Query()
+		w.Write([]byte(`[{"id":8236970817,"timestamp":"2026-11-26T15:59:48.534Z","label":"H1","fromHex":"A81A4C","toHex":"1150AA","level":-34,
+		  "station":{"id":237407385,"ident":"OV-KEIK-VDL"},"text":"hello"}]`))
+	}))
+	defer ts.Close()
+	c := NewClient()
+	c.BaseURL = ts.URL
+	since := time.Date(2026, 11, 26, 15, 30, 0, 0, time.UTC)
+	ms, err := c.StationMessages(context.Background(), 237407385, since, 8236970000)
+	if err != nil || len(ms) != 1 {
+		t.Fatalf("%v %+v", err, ms)
+	}
+	if got.Get("station_ids") != "237407385" || got.Get("limit") != "100" || got.Get("before_id") != "8236970000" || got.Get("since") != "2026-11-26T15:30:00Z" {
+		t.Errorf("query %v", got)
+	}
+	for _, wrong := range []string{"station", "stationId", "station_id", "stationIdent", "ident"} {
+		if got.Has(wrong) {
+			t.Errorf("sent %s, which airframes.io ignores", wrong)
+		}
+	}
+	if m := ms[0]; m.Station.ID != 237407385 || m.Station.Ident != "OV-KEIK-VDL" || m.Level == nil || *m.Level != -34 {
+		t.Errorf("message %+v", m)
+	}
+	c.StationMessages(context.Background(), 1, since, 0)
+	if got.Has("before_id") {
+		t.Errorf("before_id with none: %v", got)
+	}
+}
+
+func TestStationByIdent(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/stations/ident/OV-KEIK-VDL":
+			w.Write([]byte(`{"id":237407385,"ident":"OV-KEIK-VDL","latitude":39.9685,"longitude":-105.0929,"status":"active","nearestAirportIcao":"KEIK"}`))
+		case "/stations/237407385":
+			w.Write([]byte(`{"id":237407385,"ident":"OV-KEIK-VDL","latitude":39.9685,"longitude":-105.0929}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer ts.Close()
+	c := NewClient()
+	c.BaseURL = ts.URL
+	st, err := c.StationByIdent(context.Background(), "OV-KEIK-VDL")
+	if err != nil || st.ID != 237407385 || st.Latitude == nil || *st.Latitude != 39.9685 || st.NearestAirport != "KEIK" {
+		t.Fatalf("%+v %v", st, err)
+	}
+	if st, err = c.StationByID(context.Background(), 237407385); err != nil || st.Ident != "OV-KEIK-VDL" {
+		t.Errorf("by number: %+v %v", st, err)
+	}
+	if _, err := c.StationByIdent(context.Background(), "NO-SUCH"); err == nil || !strings.Contains(err.Error(), "does not know") {
+		t.Errorf("unknown: %v", err)
 	}
 }

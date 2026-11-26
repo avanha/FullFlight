@@ -6,6 +6,7 @@
 <title>FullFlight</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <link rel="stylesheet" href="notes.css">
+<link rel="stylesheet" href="msgmap.css">
 <style>
   body { margin: 0; font: 14px system-ui, sans-serif; display: grid; grid-template-columns: 340px 1fr; height: 100vh; }
   aside { padding: 12px 12px 0; overflow: hidden; border-right: 1px solid #ccc; display: flex; flex-direction: column; min-height: 0; }
@@ -29,12 +30,6 @@
   .info { color: #667; cursor: help; align-self: center; font-size: 15px; }
   .acc:not(.open) .accbody, .acc:not(.open) .acccontrols { display: none; }
   #map { height: 100%; }
-  .lg { display: inline-flex; align-items: center; vertical-align: middle; margin-right: 3px; }
-  .lg i { display: inline-block; box-sizing: content-box; }
-  .lg .st { width: 8px; height: 0; border-top: var(--w, 2px) solid currentColor; }
-  .lg .dot { width: 5px; height: 5px; border-radius: 50%; border: 1.5px solid currentColor; background: currentColor; }
-  .lg .dot.hollow { background: #fff; }
-  body.bysource .lg .st { border-top-style: var(--dash, solid); }   /* the by-source view draws each source in its own dash */
   form { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 4px; }
   input[name=input] { flex: 1 1 100%; padding: 6px; }
   input[name=until] { flex: 1; padding: 6px; }
@@ -110,8 +105,6 @@
   .kindchip { font-weight: normal; font-size: 10px; margin-left: 5px; padding: 0 4px; border-radius: 3px; background: #e8eefc; color: #345; }
   .fhead { margin: 8px 0 2px; padding: 3px 5px; background: #eef2f7; border-left: 3px solid #1d3557; font-size: 12px; cursor: pointer; }
   .fhead.none { background: none; border-left-color: #bbb; color: #888; cursor: default; }
-  /* Leaflet keeps a tooltip on one line; a long line (where a landed aircraft says how it was inferred) wraps instead */
-  .leaflet-tooltip { white-space: normal; width: max-content; max-width: 340px; overflow-wrap: break-word; }
   .fflag-wrap { background: none; border: none; }
   .fflag { background: #1d3557; color: #fff; font: 11px system-ui, sans-serif; padding: 1px 5px; border-radius: 3px; white-space: nowrap; cursor: pointer; }
   /* A label held away from its point (see callout()): centred on where it was put, and draggable */
@@ -123,12 +116,7 @@
   .partchip { font-size: 10px; color: #555; background: #eceff3; border-radius: 8px; padding: 0 5px; margin-left: 4px; white-space: nowrap; }
   .msg.elsewhere { opacity: .55; }
   .elsechip { margin-left: 6px; font-size: 11px; color: #92400e; background: #fef3c7; border-radius: 3px; padding: 0 4px; cursor: help; white-space: nowrap; }
-  .atis-dot-wrap { background: none; border: none; }
-  .atis-dot { width: 6px; height: 6px; margin: 4px; transform: rotate(45deg); background: #7c3aed; cursor: pointer; }   /* the 14 px box around it is what is clicked */
   .fflag.latest { background: #c00; }
-  .wpt-wrap { background: none; border: none; }
-  .wpt { width: 8px; height: 8px; margin: 3px; transform: rotate(45deg); background: #fff; border: 2px solid #1d3557; box-sizing: content-box; }
-  .wpt.est { border-style: dashed; border-color: #6b7a8f; background: transparent; opacity: .9; }
   #tabs { display: flex; gap: 2px; margin: 0 0 10px; border-bottom: 1px solid #ccc; }
   #tabs button { border: none; background: none; padding: 5px 12px; cursor: pointer; font: inherit; color: #555; border-bottom: 2px solid transparent; margin-bottom: -1px; }
   #tabs button.on { color: #1d3557; border-bottom-color: #1d3557; font-weight: 600; }
@@ -149,7 +137,6 @@
   .fixpin { width: 10px; height: 10px; margin: 3px; transform: rotate(45deg); box-sizing: content-box; }
   .fixpin.learned { background: #c2255c; border: 2px solid #fff; box-shadow: 0 0 0 2px #c2255c; }
   .fixpin.db { background: #fff; border: 2px solid #6c757d; }
-  .windbarb-wrap { background: none; border: none; }
   .agebadge { position: absolute; left: 50%; top: 27px; transform: translateX(-50%); font: 10px/12px system-ui, sans-serif; padding: 0 3px;
               border-radius: 3px; background: rgba(255,255,255,.92); border: 1px solid #bbb; color: #555; white-space: nowrap; pointer-events: none; }
   .agebadge.s2 { color: #d9480f; border-color: #d9480f; }
@@ -231,7 +218,7 @@
 <aside style="position:relative">
   <h3 style="margin-top:0">FullFlight
     <button id="menubtn" type="button" title="Menu" aria-label="Menu" aria-haspopup="true">&#9776;</button></h3>
-  <div id="menu" hidden><a id="menu-airframes" href="/airframes.html" title="Every aircraft we know of, with your notes">Airframes</a><a id="menu-stations" href="/stations.html" title="The receiving stations our messages came through: where they are, and how late they deliver">Stations</a><a id="menu-stats" href="/stats.html" title="What we hold, how many requests we have made to other services, and how big things are">Stats</a><a id="menu-backfill" href="/backfill.html" title="Fill in an aircraft's track from before we followed it, from adsb.lol's daily archives">Backfill history&hellip;</a></div>
+  <div id="menu" hidden><a id="menu-airframes" href="/airframes.html" title="Every aircraft we know of, with your notes">Airframes</a><a id="menu-heard" href="/heard.html" title="The aircraft your own receiving station has heard in the last few minutes, and where they are (needs station: in config.yaml)">Heard by my station</a><a id="menu-stations" href="/stations.html" title="The receiving stations our messages came through: where they are, and how late they deliver">Stations</a><a id="menu-stats" href="/stats.html" title="What we hold, how many requests we have made to other services, and how big things are">Stats</a><a id="menu-backfill" href="/backfill.html" title="Fill in an aircraft's track from before we followed it, from adsb.lol's daily archives">Backfill history&hellip;</a></div>
   <div id="tabs"><button id="tabwatch" class="on">Watches</button><button id="tabfixes" title="Search the waypoints we know">Fixes</button><button id="tabairports" title="Search airports">Airports</button></div>
   <div id="tab-watch">
   <section class="acc open" id="acc-targets">
@@ -319,6 +306,7 @@
 </div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="notes.js"></script>
+<script src="msgmap.js"></script>
 <script>
 const map = L.map('map').setView([30, -40], 3);
 L.tileLayer('/tiles/osm/{z}/{x}/{y}.png', {maxZoom: 18, attribution: '&copy; OpenStreetMap'}).addTo(map);
@@ -327,28 +315,7 @@ if (L.Tooltip && L.Tooltip.mergeOptions) L.Tooltip.mergeOptions({offset: [16, 0]
 const layer = L.layerGroup().addTo(map);      // track, message positions, route: redrawn on refresh
 const highlight = L.layerGroup().addTo(map);  // ring around the selected message's position
 
-// One layer per position source, so each track can be switched on and off from the legend.
-// gapMin: a silence longer than this ends a track rather than being bridged by a straight line.
-const SOURCES = {
-  adsb:         {name: 'ADS-B', color: '#0b66d0', dash: null,         weight: 3, gapMin: 20},
-  adsc:         {name: 'ADS-C', color: '#e8590c', dash: null,         weight: 2, gapMin: 90},
-  cpdlc:        {name: 'CPDLC', color: '#7b2cbf', dash: '10 4 2 4',   weight: 2, gapMin: 150},
-  miam:         {name: 'REP081', color: '#0a9396', dash: '8 4',       weight: 2, gapMin: 90},
-  fms_position: {name: 'FMS',   color: '#2b9348', dash: '2 5',        weight: 2, gapMin: 60},
-  acmf_report:  {name: 'ACMF',  color: '#c2255c', dash: '6 3 1 3',    weight: 2, gapMin: 40},
-  aoc_position: {name: 'AOC',   color: '#e8590c', dash: '4 4 1 4',    weight: 2, gapMin: 90},
-  pos_report:   {name: 'POS',   color: '#7048e8', dash: '5 3 1 3',    weight: 2, gapMin: 40},
-  posrpt:       {name: 'POSRPT', color: '#364fc7', dash: '6 2 1 2',    weight: 2, gapMin: 60},
-  posa1:        {name: 'POSA1', color: '#d9480f', dash: '3 3 1 3',    weight: 2, gapMin: 60},
-  sbpos:        {name: 'SB',    color: '#087f5b', dash: '7 3 1 3',    weight: 2, gapMin: 60},
-  ops_report:   {name: 'Airline', color: '#a16207', dash: '4 2 1 2',   weight: 2, gapMin: 60},
-  lookup:       {name: 'AeroDataBox', color: '#6c757d', dash: '1 6', weight: 2, gapMin: 180},
-};
 for (const src of Object.values(SOURCES)) src.group = L.layerGroup().addTo(map);
-// A legend glyph: the report's dot with the line running out of each side, as the unified track draws it. (The by-source
-// view dashes the stubs to match that source's line.)
-const cssDash = d => !d ? 'solid' : d.split(' ')[0] <= 2 && d.split(' ').length === 2 ? 'dotted' : 'dashed';
-const legendGlyph = (src, hollow) => `<span class="lg" style="color:${src.color};--w:${src.weight}px;--dash:${cssDash(src.dash)}"><i class="st"></i><i class="dot${hollow ? ' hollow' : ''}"></i><i class="st"></i></span>`;
 // How the tracks are drawn: one line through every plausible report ("unified"), or a line per source. The two radio
 // buttons at the top of the legend are layers only so that the layers control gives them radio buttons.
 const TRACK_MODES = {unified: 'Unified track', source: 'Track by source'};
@@ -1025,18 +992,6 @@ function trackParts(fixes) {
 }
 let selected = null, watches = [];
 const $ = s => document.querySelector(s);
-const fmt = t => new Date(t).toISOString().slice(0, 16).replace('T', ' ') + 'Z';
-const fmtTime = t => new Date(t).toISOString().slice(11, 19) + 'Z';
-function ago(t) {
-  const s = Math.max(0, Math.round((Date.now() - new Date(t)) / 1000));
-  if (s < 90) return s + 's ago';
-  if (s < 7200) return Math.round(s / 60) + 'm ago';
-  if (s < 48 * 3600) return (s / 3600).toFixed(1).replace(/\.0$/, '') + 'h ago';
-  return Math.round(s / 86400) + 'd ago';
-}
-// A time with how long ago it was, for a hover: "2026-10-30 18:48Z · 31m ago".
-const fmtAgo = t => `${fmt(t)} · ${ago(t)}`;
-
 async function api(path, opts) {
   const r = await fetch(path, opts);
   if (r.status === 204) return null;
@@ -1225,55 +1180,10 @@ function openNotes(w) {
 }
 $('#notesclose').onclick = () => { $('#notespanel').hidden = true; };
 
-// Tooltip content as DOM nodes: message text comes off the radio and must never be parsed as HTML.
-// A REP081 summary already carries the weather ("REP081 VHHH\u2192YSSY 12.345N 150.000E FL380, OAT -52.0\u00b0C, wind
-// 270\u00b0/80kt"): in a hover it is broken at the OAT, and the weather line is not repeated underneath.
-function hoverSummary(m) {
-  const i = m.summary.indexOf(', OAT ');
-  return i < 0 ? {lines: [m.summary], hasWx: false} : {lines: [m.summary.slice(0, i), m.summary.slice(i + 2)], hasWx: true};
-}
-function wxLine(m) {
-  const w = m.wx;
-  if (!w) return '';
-  const parts = [];
-  const dir = w.dir != null ? `${String(Math.round(w.dir) % 360).padStart(3, '0')}°` : null;   // the direction it blows from
-  if (dir && w.kt != null) parts.push(`wind ${dir}/${Math.round(w.kt)}kt`);
-  else if (w.kt != null) parts.push(`wind ${Math.round(w.kt)}kt`);
-  else if (dir) parts.push(`wind ${dir}`);
-  if (w.temp_c != null) parts.push(`${Math.round(w.temp_c * 10) / 10}°C`);
-  return parts.join(' · ');
-}
-
-// ---- wind barbs --------------------------------------------------------------------------------
-// A wind barb as drawn for winds aloft: a staff pointing the way the wind comes FROM, with a half barb for each
-// 5 kt, a full barb for 10 and a pennant for 50 (the speed is rounded to 5 kt), the barbs on the clockwise side.
-// Under 5 kt nothing is drawn: there is no calm circle.
-const BARB = {size: 96, gap: 5, pennant: 5, full: 11, half: 5.5, minStaff: 18, maxStaff: 44};
-function windBarbSvg(fromDeg, kt, color, opacity = 1) {
-  const n = Math.round(kt / 5) * 5;
-  if (!(n >= 5) || !Number.isFinite(Number(fromDeg))) return '';
-  const pennants = Math.floor(n / 50), fulls = Math.floor((n % 50) / 10), half = n % 10 >= 5 ? 1 : 0;
-  const c = BARB.size / 2;
-  const staff = Math.min(BARB.maxStaff, Math.max(BARB.minStaff, 8 + pennants * (BARB.pennant + 1) + (fulls + half) * BARB.gap + (!pennants && !fulls ? BARB.gap : 0)));
-  let y = c - staff, shapes = `<line x1="${c}" y1="${c}" x2="${c}" y2="${c - staff}"/>`;
-  for (let i = 0; i < pennants; i++) { shapes += `<polygon points="${c},${y} ${c},${y + BARB.pennant} ${c + BARB.full},${y + BARB.pennant / 2 - 1.8}"/>`; y += BARB.pennant + 1; }
-  for (let i = 0; i < fulls; i++) { shapes += `<line x1="${c}" y1="${y}" x2="${c + BARB.full}" y2="${y - 4.2}"/>`; y += BARB.gap; }
-  if (half) {
-    if (!pennants && !fulls) y += BARB.gap;   // a lone half barb sits one step in from the tip, as it is read
-    shapes += `<line x1="${c}" y1="${y}" x2="${c + BARB.half}" y2="${y - 2.1}"/>`;
-  }
-  return `<svg width="${BARB.size}" height="${BARB.size}" viewBox="0 0 ${BARB.size} ${BARB.size}" style="opacity: ${opacity}">` +
-    `<g transform="rotate(${Math.round(fromDeg)} ${c} ${c})" stroke-linecap="round" stroke-linejoin="round">` +
-    `<g stroke="#fff" stroke-width="3.5" fill="#fff">${shapes}</g><g stroke="${color}" stroke-width="1.5" fill="${color}">${shapes}</g></g></svg>`;
-}
 // The barb for a report that gives the wind's direction and speed, centred on the report's dot.
 function drawWindBarb(m, color, faded) {
-  const w = m.wx;
-  if (!w || w.dir == null || w.kt == null) return;
-  const html = windBarbSvg(w.dir, w.kt, color, faded ? .4 : 1);
-  if (!html) return;
-  L.marker(ll(m.lat, m.lon), {icon: L.divIcon({className: 'windbarb-wrap', iconSize: [BARB.size, BARB.size], iconAnchor: [BARB.size / 2, BARB.size / 2], html}),
-                              interactive: false, keyboard: false, zIndexOffset: -100}).addTo(windGroup);
+  const mk = windBarbMarker(m, ll(m.lat, m.lon), color, faded);
+  if (mk) mk.addTo(windGroup);
 }
 // Every report's barb, except those of a source unticked in the legend (the barb goes with the dot).
 function drawWindBarbs() {
@@ -1285,15 +1195,6 @@ function drawWindBarbs() {
     drawWindBarb(m, src ? src.color : '#e8590c', isOlder(Date.parse(reportTime(m))));
   }
 }
-const motionLine = m => [m.gs != null ? `${Math.round(m.gs)} kt` : '', m.trk != null ? `track ${Math.round(m.trk)}°` : ''].filter(Boolean).join(' · ');
-
-function tip(...lines) {
-  const d = document.createElement('div');
-  d.append(...lines.filter(Boolean).map(l => { const r = document.createElement('div'); r.textContent = l; return r; }));
-  return d;
-}
-
-const num = v => Math.round(v).toLocaleString('en-US');
 // Climbing or descending, with an arrow. Uses the reported vertical rate; if the feed gave none,
 // estimates it from the altitude change over the last few minutes. Under 200 ft/min is level.
 function trend(pts) {
@@ -1351,20 +1252,12 @@ function aircraftName(w, callsign, withType = true) {
 }
 
 // ---- waypoints named in CPDLC position reports -----------------------------
-function wptIcon(exact) {
-  return L.divIcon({className: 'wpt-wrap', iconSize: [14, 14], iconAnchor: [7, 7], html: `<div class="wpt${exact ? '' : ' est'}"></div>`});
-}
-const ROLE_TEXT = {passed: w => `passed${w.t ? ' ' + fmtTime(w.t) : ''}${w.alt_ft ? ' at ' + num(w.alt_ft) + ' ft' : ''}`,
-                   next: w => `next fix${w.t ? ', ETA ' + fmtTime(w.t) : ''}`, then: () => 'fix after next',
-                   ahead: w => `on its route${w.t ? ', ETA ' + fmtTime(w.t) : ''}`};
 // The fixes a report named, drawn only while that report is the selected message (as its predictions are).
 function drawWaypoints(m) {
   wptGroup.clearLayers();
   if (!m || m.suspect) return;
   for (const wp of m.waypoints || []) {
-    L.marker(ll(wp.lat, wp.lon), {icon: wptIcon(wp.exact), zIndexOffset: 500}).addTo(wptGroup)
-      .bindTooltip(tip(`${wp.name} \u2014 ${(ROLE_TEXT[wp.role] || (() => wp.role))(wp)}`,
-        wp.exact ? wp.how : '\u26a0 ' + wp.how, `${m.kind} report of ${fmtAgo(m.pos_t || m.t)}`));
+    waypointMarker(m, wp, ll(wp.lat, wp.lon)).addTo(wptGroup);
   }
 }
 
@@ -2158,19 +2051,13 @@ function atisSpot(m, pts, msgs) {
   return g ? {lat: g.lat, lon: g.lon, est: true} : null;
 }
 
-const atisNames = m => m.airports.map(a => a.code).join(', ');
-const atisWhat = m => m.airports[0].wx || 'D-ATIS';   // a METAR or TAF request is marked like a D-ATIS one
 
 function drawAtisMarks(pts, msgs) {
   for (const m of msgs) {
     if (!(m.airports && m.airports.length) || m.suspect || m.elsewhere) continue;   // (one tagged with another flight is not at this point of this track)
     const spot = atisSpot(m, pts, msgs);
     if (!spot) continue;
-    const el = document.createElement('div');
-    el.className = 'atis-dot';
-    L.marker(ll(spot.lat, spot.lon), {icon: L.divIcon({className: 'atis-dot-wrap', iconSize: [14, 14], iconAnchor: [7, 7], html: el}), zIndexOffset: 500}).addTo(atisGroup)
-      .bindTooltip(tip(`${atisWhat(m)} ${m.airports[0].type || ''} ${m.kind === 'weather_report' ? 'information' : 'request'}: ${atisNames(m)}`.replace(/\s+/g, ' '), fmtTime(reportTime(m)),
-        spot.est ? 'position estimated between the fixes either side' : '', 'click to show the airports'))
+    atisDot(m, ll(spot.lat, spot.lon), spot.est).addTo(atisGroup)
       .on('click', () => pickMessage(m.id));
   }
 }
@@ -2343,13 +2230,7 @@ async function showTrack(w, focus) {
   for (const m of msgs) {
     if (m.lat == null) continue;
     const src = SOURCES[m.kind];
-    const mk = L.circleMarker(ll(m.lat, m.lon), {
-      radius: 4, weight: 1, color: m.suspect ? '#888' : (src ? src.color : '#e8590c'),
-      opacity: isOlder(Date.parse(reportTime(m))) ? .4 : 1,
-      fillOpacity: m.time_unverified ? .2 : isOlder(Date.parse(reportTime(m))) ? .3 : .8, dashArray: m.time_unverified ? '2 2' : null,
-    }).addTo(src ? src.group : layer);
-    const hs = hoverSummary(m);
-    mk.bindTooltip(tip(...hs.lines, fmtAgo(m.pos_t || m.t), motionLine(m), hs.hasWx ? '' : wxLine(m), m.suspect ? '⚠ ' + m.suspect : '', m.time_unverified ? '⏱ time unverified' : ''));
+    const mk = messageDot(m, ll(m.lat, m.lon), isOlder(Date.parse(reportTime(m)))).addTo(src ? src.group : layer);
     mk.on('click', () => pickMessage(m.id));   // clicking a dot selects its message in the list
     markers.set(m.id, mk);
   }
@@ -2393,7 +2274,6 @@ async function showTrack(w, focus) {
 // ---- message list ---------------------------------------------------------
 // A position message is listed at the time the report itself carries, which can differ from when
 // airframes.io logged it (this station's messages arrive about 3 minutes before the time inside them).
-const reportTime = m => (m.lat != null && m.pos_t) ? m.pos_t : (m.at || m.t);   // (at: a message delivered late counts from when it was sent)
 // An ADS-C report gives its predicted waypoints as coordinates; where we know their names, say so.
 function routeNames(m) {
   const named = (m.route || []).filter(p => p.kind !== 'fixed' && p.name);

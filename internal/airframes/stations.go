@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"strconv"
 	"time"
 )
@@ -62,4 +63,55 @@ func (c *Client) Stations(ctx context.Context) ([]Station, error) {
 		return nil, fmt.Errorf("airframes.io: stations: the list is empty")
 	}
 	return out, nil
+}
+
+// StationInfo is one receiving station, as airframes.io describes it when asked for it by name.
+type StationInfo struct {
+	ID             int64      `json:"id"` // the number the messages query takes
+	Ident          string     `json:"ident"`
+	Latitude       *float64   `json:"latitude"`
+	Longitude      *float64   `json:"longitude"`
+	Status         FlexString `json:"status"`
+	NearestAirport FlexString `json:"nearestAirportIcao"`
+}
+
+// StationByIdent looks a station up by its name (OV-KEIK-VDL) for the number its messages are asked for by. One small request.
+func (c *Client) StationByIdent(ctx context.Context, ident string) (*StationInfo, error) {
+	return c.stationAt(ctx, "/stations/ident/"+url.PathEscape(ident), fmt.Sprintf("%q", ident))
+}
+
+func (c *Client) stationAt(ctx context.Context, path, what string) (*StationInfo, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.BaseURL+path, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", c.UserAgent)
+	resp, err := c.HTTP.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	switch resp.StatusCode {
+	case http.StatusOK:
+	case http.StatusNotFound:
+		return nil, fmt.Errorf("airframes.io does not know the station %s", what)
+	case http.StatusTooManyRequests:
+		retry, _ := strconv.Atoi(resp.Header.Get("Retry-After"))
+		return nil, &RateLimitError{RetryAfter: time.Duration(retry) * time.Second}
+	default:
+		return nil, fmt.Errorf("airframes.io: station %s: HTTP %d", what, resp.StatusCode)
+	}
+	var out StationInfo
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&out); err != nil {
+		return nil, fmt.Errorf("airframes.io: station %s: bad JSON: %w", what, err)
+	}
+	if out.ID == 0 {
+		return nil, fmt.Errorf("airframes.io: station %s: no id in the answer", what)
+	}
+	return &out, nil
+}
+
+// StationByID is StationByIdent for a station known by its number: where it is, and its name.
+func (c *Client) StationByID(ctx context.Context, id int64) (*StationInfo, error) {
+	return c.stationAt(ctx, "/stations/"+strconv.FormatInt(id, 10), fmt.Sprint("number ", id))
 }

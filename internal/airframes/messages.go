@@ -55,8 +55,10 @@ type Message struct {
 	Departing     FlexString `json:"departingAirport"`
 	Destination   FlexString `json:"destinationAirport"`
 	Station       struct {
+		ID    int64      `json:"id"`
 		Ident FlexString `json:"ident"`
 	} `json:"station"`
+	Level  *float64 `json:"level"` // the signal level at the station, in dB
 	Flight struct {
 		Flight FlexString `json:"flight"`
 	} `json:"flight"`
@@ -81,6 +83,21 @@ func (c *Client) Messages(ctx context.Context, hex string, since, until time.Tim
 	q.Set("limit", strconv.Itoa(PageSize))
 	q.Set("since", since.UTC().Format(time.RFC3339Nano))
 	q.Set("until", until.UTC().Format(time.RFC3339Nano))
+	return c.messages(ctx, q)
+}
+
+// StationMessages returns up to PageSize messages that one receiving station (its numeric id, as StationByIdent finds it) delivered
+// since the time given, newest first. A full page means there may be more: ask again with beforeID set to the id of the oldest
+// message of the page just read, which pages back. (The API filters on station_ids; the names station, stationId and ident are
+// ignored and return every station's messages.)
+func (c *Client) StationMessages(ctx context.Context, stationID int64, since time.Time, beforeID int64) ([]Message, error) {
+	q := url.Values{}
+	q.Set("station_ids", strconv.FormatInt(stationID, 10))
+	q.Set("limit", strconv.Itoa(PageSize))
+	q.Set("since", since.UTC().Format(time.RFC3339Nano))
+	if beforeID > 0 {
+		q.Set("before_id", strconv.FormatInt(beforeID, 10))
+	}
 	return c.messages(ctx, q)
 }
 

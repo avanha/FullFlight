@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/avanha/fullflight/internal/airframes"
+	"github.com/avanha/fullflight/internal/heard"
 	"github.com/avanha/fullflight/internal/history"
 	"github.com/avanha/fullflight/internal/navdata"
 	"github.com/avanha/fullflight/internal/store"
@@ -2412,5 +2413,153 @@ func TestAnAirframeWithAnAddressFromAnotherStateIsFlagged(t *testing.T) {
 		if bad := a.Hex == "762AD6"; bad != (a.Mismatch != "") || bad && !strings.Contains(a.Mismatch, "Pakistan") {
 			t.Errorf("%s: %q", a.Hex, a.Mismatch)
 		}
+	}
+}
+
+type fakeHeard struct {
+	snap    heard.Snapshot
+	err     error
+	minutes int
+	msgs    []heard.Msg
+	hist    []heard.Msg
+}
+
+func (f *fakeHeard) Snapshot(_ context.Context, minutes int) (heard.Snapshot, error) {
+	f.minutes = minutes
+	return f.snap, f.err
+}
+func (f *fakeHeard) Heard(hex string) []heard.Msg                               { return f.msgs }
+func (f *fakeHeard) History(_ context.Context, hex string) ([]heard.Msg, error) { return f.hist, nil }
+
+func TestTheHeardPageListsWhatTheStationHeard(t *testing.T) {
+	st, _ := store.Open(":memory:")
+	defer st.Close()
+	clock := time.Date(2026, 11, 26, 16, 0, 0, 0, time.UTC)
+	lat, lon, alt := 39.97, -105.09, 31000.0
+	wx := 80.0
+	f := &fakeHeard{msgs: []heard.Msg{
+		{Message: store.Message{ID: 1, T: clock.Add(-8 * time.Minute), Kind: "adsc", Summary: "ADS-C report", Text: "RAW ONE", Lat: &lat, Lon: &lon, WxKt: &wx}},
+		{Message: store.Message{ID: 2, T: clock.Add(-5 * time.Minute), Kind: "datis_request", Summary: "D-ATIS arrival request for KDEN", Text: "RAW TWO"}},
+		{Message: store.Message{ID: 3, T: clock.Add(-4 * time.Minute), Kind: "ops_report", Summary: "Weather observation", Text: "RAW THREE"}}, // nothing to put on the map
+	}, snap: heard.Snapshot{Station: heard.Station{Ident: "OV-KEIK-VDL", ID: 237407385, Lat: &lat, Lon: &lon, Airport: "KEIK"}, Asof: clock, Minutes: 10,
+		Aircraft: []heard.Aircraft{
+			{Hex: "A81A4C", Tail: "N621DN", Flight: "DL2915", First: clock.Add(-9 * time.Minute), Last: clock.Add(-time.Minute), Messages: 4, Kind: "ops_report", Summary: "report",
+				Pos:    &heard.Position{Lat: 40.1, Lon: -104.9, AltFt: &alt, T: clock.Add(-30 * time.Second), Source: "adsb.lol"},
+				MsgPos: &heard.Position{Lat: 40.0, Lon: -105.5, T: clock.Add(-8 * time.Minute), Source: "message"},
+				Trail: []heard.Position{{Lat: 40.0, Lon: -105.5, T: clock.Add(-8 * time.Minute), Source: "message"},
+					{Lat: 40.1, Lon: -104.9, AltFt: &alt, T: clock.Add(-30 * time.Second), Source: "adsb.lol"}}},
+			{Hex: "762AD6", Tail: "9V-SFQ", Last: clock.Add(-2 * time.Minute), Messages: 1}, // not placed, and an address that is not its
+		}}}
+	srv := &Server{Store: st, Now: func() time.Time { return clock }, Heard: f, HeardMinutes: 15}
+	ts := httptest.NewServer(srv.Handler())
+	defer ts.Close()
+	st.RecordAirframe(store.Airframe{Hex: "A81A4C", Tail: "N621DN", Type: "B752", Source: "adsb.lol", LastSeen: clock})
+	e, _ := watchlist.Parse("hex:A81A4C", clock, time.Time{})
+	st.AddWatch(e)
+
+	code, body := do(t, "GET", ts.URL+"/api/heard?minutes=10", "")
+	if code != 200 || f.minutes != 10 {
+		t.Fatalf("%d %s (asked for %d minutes)", code, body, f.minutes)
+	}
+	var out struct {
+		Station struct {
+			Ident string
+			ID    int64
+			Lat   float64
+		}
+		Minutes  int
+		Default  int `json:"default_minutes"`
+		Options  []int
+		Aircraft []struct {
+			Hex, Tail, Type, Country string
+			Mismatch                 string `json:"hex_mismatch"`
+			Watched                  bool
+			Pos                      *struct {
+				Lat    float64
+				Source string
+			}
+			MsgPos *struct{ Lon float64 } `json:"msg_pos"`
+			Marks  []struct {
+				ID       int64
+				Kind     string
+				Raw      string
+				Wx       *struct{ Kt float64 }
+				Airports []struct{ Code string }
+			}
+			Trail []struct {
+				Lat    float64
+				Source string
+			}
+		}
+	}
+	if err := json.Unmarshal([]byte(body), &out); err != nil {
+		t.Fatal(err, body)
+	}
+	if out.Station.Ident != "OV-KEIK-VDL" || out.Station.Lat != 39.97 || out.Minutes != 10 || out.Default != 15 || len(out.Options) != 4 || len(out.Aircraft) != 2 {
+		t.Errorf("%+v", out)
+	}
+	a, b := out.Aircraft[0], out.Aircraft[1]
+	if a.Hex != "A81A4C" || a.Type != "B752" || a.Country != "United States" || !a.Watched || a.Pos == nil || a.Pos.Source != "adsb.lol" {
+		t.Errorf("first: %+v", a)
+	}
+	if a.MsgPos == nil || a.MsgPos.Lon != -105.5 || len(a.Trail) != 2 || a.Trail[0].Source != "message" || a.Trail[1].Source != "adsb.lol" {
+		t.Errorf("the last heard position and the trail: %+v", a)
+	}
+	if len(a.Marks) != 2 || a.Marks[0].ID != 1 || a.Marks[0].Wx == nil || a.Marks[0].Wx.Kt != 80 || a.Marks[1].ID != 2 || len(a.Marks[1].Airports) != 1 || a.Marks[1].Airports[0].Code != "KDEN" {
+		t.Errorf("the messages to mark on the map, as the map page has them: %+v", a.Marks)
+	}
+	if a.Marks[0].Raw != "" {
+		t.Errorf("the raw text comes with the aircraft's messages, not with every poll: %q", a.Marks[0].Raw)
+	}
+	if b.MsgPos != nil || len(b.Trail) != 0 {
+		t.Errorf("none for an aircraft with no position: %+v", b)
+	}
+	if b.Pos != nil || b.Mismatch == "" || b.Watched {
+		t.Errorf("second: %+v", b)
+	}
+	// with no window named, the configured one
+	do(t, "GET", ts.URL+"/api/heard", "")
+	if f.minutes != 15 {
+		t.Errorf("default window %d", f.minutes)
+	}
+	// a failure to find the station
+	f.err = errors.New("airframes.io does not know the station X")
+	if code, body = do(t, "GET", ts.URL+"/api/heard", ""); code != 502 || !strings.Contains(body, "does not know") {
+		t.Errorf("%d %s", code, body)
+	}
+	// no station set up
+	ts2 := httptest.NewServer((&Server{Store: st, Now: func() time.Time { return clock }}).Handler())
+	defer ts2.Close()
+	if code, body = do(t, "GET", ts2.URL+"/api/heard", ""); code != 404 || !strings.Contains(body, "station:") {
+		t.Errorf("%d %s", code, body)
+	}
+}
+
+func TestHeardMessagesOfOneAircraft(t *testing.T) {
+	st, _ := store.Open(":memory:")
+	defer st.Close()
+	clock := time.Date(2026, 11, 26, 16, 0, 0, 0, time.UTC)
+	lvl, lat := -34.0, 40.1
+	mk := func(id int64, summary string) heard.Msg {
+		return heard.Msg{Message: store.Message{ID: id, T: clock, Label: "H1", Kind: "ops_report", Summary: summary, Text: "raw " + summary, Station: "OV-KEIK-VDL", SourceType: "vdl", MsgNum: "M01A", BlockID: "3", RxCount: 2, Callsign: "DAL2915", Lat: &lat}, Level: &lvl}
+	}
+	f := &fakeHeard{msgs: []heard.Msg{mk(1, "this station's")}, hist: []heard.Msg{mk(2, "every station's"), mk(3, "another")}}
+	ts := httptest.NewServer((&Server{Store: st, Now: func() time.Time { return clock }, Heard: f}).Handler())
+	defer ts.Close()
+	_, body := do(t, "GET", ts.URL+"/api/heard/a81a4c/messages", "")
+	if !strings.Contains(body, `"summary":"this station's"`) || !strings.Contains(body, `"level":-34`) || !strings.Contains(body, `"raw":"raw this station's"`) || strings.Contains(body, "every station's") {
+		t.Errorf("heard: %s", body)
+	}
+	for _, bit := range []string{`"msg_num":"M01A"`, `"block_id":"3"`, `"rx_count":2`, `"callsign":"DAL2915"`} { // what the details panel shows
+		if !strings.Contains(body, bit) {
+			t.Errorf("%s missing: %s", bit, body)
+		}
+	}
+	_, body = do(t, "GET", ts.URL+"/api/heard/A81A4C/messages?all=1", "")
+	if !strings.Contains(body, "every station's") || !strings.Contains(body, "another") || strings.Contains(body, "this station's") {
+		t.Errorf("all: %s", body)
+	}
+	if code, _ := do(t, "GET", ts.URL+"/api/heard/NOTHEX/messages", ""); code != 400 {
+		t.Errorf("a bad address: %d", code)
 	}
 }

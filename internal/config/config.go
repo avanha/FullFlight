@@ -67,6 +67,15 @@ type Config struct {
 		MaxMiB int    `yaml:"max_mib"` // the oldest tiles are deleted beyond this; default 500
 	} `yaml:"map_tiles"`
 
+	// Station is your own receiving station, for the Heard page (what it has heard in the last few minutes and where those aircraft are).
+	// Name it (Ident, as airframes.io lists it) or give its number (ID); with neither the page is off.
+	Station struct {
+		Ident   string        `yaml:"ident"`   // e.g. OV-KEIK-VDL
+		ID      int64         `yaml:"id"`      // airframes.io's number for it, which skips the lookup by name
+		Minutes int           `yaml:"minutes"` // the window the page opens with: 5, 10, 15 or 30; default 15
+		Refresh time.Duration `yaml:"refresh"` // least time between fetches of its messages while the page is open; default 30s, at least 15s
+	} `yaml:"station"`
+
 	Poll struct {
 		Waiting  time.Duration `yaml:"waiting"`  // unmatched flight entries; default 3m
 		Tracking time.Duration `yaml:"tracking"` // followed aircraft; default 45s
@@ -119,6 +128,12 @@ func Load(path string) (*Config, error) {
 	if c.Weather.Step == 0 {
 		c.Weather.Step = 20 * time.Minute
 	}
+	if c.Station.Minutes == 0 {
+		c.Station.Minutes = 15
+	}
+	if c.Station.Refresh == 0 {
+		c.Station.Refresh = 30 * time.Second
+	}
 	if len(c.ADSB.Sources) == 0 {
 		c.ADSB.Sources = []string{"adsb.lol", "adsb.fi"}
 	}
@@ -148,6 +163,17 @@ func (c *Config) validate() error {
 	if c.Weather.Step < 10*time.Minute || c.Weather.Step > time.Hour || c.Weather.Step%(10*time.Minute) != 0 {
 		return fmt.Errorf("weather.step must be 10m, 20m, 30m and so on up to 1h: RainViewer makes a frame every ten minutes")
 	}
+	switch c.Station.Minutes {
+	case 5, 10, 15, 30:
+	default:
+		return fmt.Errorf("station.minutes must be 5, 10, 15 or 30, not %d", c.Station.Minutes)
+	}
+	if c.Station.ID < 0 {
+		return fmt.Errorf("station.id must not be negative")
+	}
+	if c.Station.Refresh < 15*time.Second {
+		return fmt.Errorf("station.refresh must be at least 15s: airframes.io limits free use to 60 requests a minute")
+	}
 	host, _, err := net.SplitHostPort(c.Listen)
 	if err != nil {
 		return fmt.Errorf("listen %q: %w", c.Listen, err)
@@ -165,3 +191,6 @@ func isLoopback(host string) bool {
 	ip := net.ParseIP(host)
 	return ip != nil && ip.IsLoopback()
 }
+
+// StationOn says whether a station is named, so the Heard page is on.
+func (c *Config) StationOn() bool { return c.Station.Ident != "" || c.Station.ID != 0 }

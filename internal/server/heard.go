@@ -1,0 +1,181 @@
+package server
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/avanha/fullflight/internal/heard"
+	"github.com/avanha/fullflight/internal/regs"
+	"github.com/avanha/fullflight/internal/waypoints"
+)
+
+// HeardSource is what the Heard page asks of the tracker of your own station (internal/heard).
+type HeardSource interface {
+	Snapshot(ctx context.Context, minutes int) (heard.Snapshot, error)
+	Heard(hex string) []heard.Msg
+	History(ctx context.Context, hex string) ([]heard.Msg, error)
+}
+
+// HeardWindows are the windows the page offers, in minutes.
+var HeardWindows = []int{5, 10, 15, 30}
+
+type heardStationJSON struct {
+	Ident   string   `json:"ident"`
+	ID      int64    `json:"id"`
+	Lat     *float64 `json:"lat,omitempty"`
+	Lon     *float64 `json:"lon,omitempty"`
+	Airport string   `json:"airport,omitempty"`
+}
+
+type heardPosJSON struct {
+	Lat    float64   `json:"lat"`
+	Lon    float64   `json:"lon"`
+	AltFt  *float64  `json:"alt_ft,omitempty"`
+	Track  *float64  `json:"track,omitempty"`
+	GS     *float64  `json:"gs,omitempty"`
+	T      time.Time `json:"t"`
+	Source string    `json:"source"` // "message", or the ADS-B source
+}
+
+type heardAircraftJSON struct {
+	Hex         string         `json:"hex"`
+	Tail        string         `json:"tail,omitempty"`
+	Flight      string         `json:"flight,omitempty"`
+	Type        string         `json:"type,omitempty"`
+	Country     string         `json:"country,omitempty"`
+	CountryCode string         `json:"country_code,omitempty"`
+	HexMismatch string         `json:"hex_mismatch,omitempty"`
+	First       time.Time      `json:"first"`
+	Last        time.Time      `json:"last"`
+	Messages    int            `json:"messages"`
+	Kind        string         `json:"kind,omitempty"`
+	Summary     string         `json:"summary,omitempty"`
+	Pos         *heardPosJSON  `json:"pos"`               // where it is now; null: heard, but we do not know where it is
+	MsgPos      *heardPosJSON  `json:"msg_pos,omitempty"` // the last position a message gave the station
+	Trail       []heardPosJSON `json:"trail,omitempty"`   // every position in the window, oldest first
+	Watched     bool           `json:"watched,omitempty"`
+	// Marks are the messages to draw on the map, in the form the map page's list has them (without their raw text, which comes with the
+	// aircraft's messages): those that carry a position, and D-ATIS, METAR and TAF requests, which are marked where the aircraft was.
+	Marks []messageJSON `json:"marks,omitempty"`
+}
+
+type heardJSON struct {
+	Station  heardStationJSON    `json:"station"`
+	Minutes  int                 `json:"minutes"`
+	Default  int                 `json:"default_minutes"`
+	Options  []int               `json:"options"`
+	Asof     time.Time           `json:"asof,omitzero"` // when the station's messages were last fetched
+	Error    string              `json:"error,omitempty"`
+	Loading  bool                `json:"loading,omitempty"` // the station's messages are still being fetched: this is what has come so far, and the page asks again soon
+	Status   string              `json:"status,omitempty"`  // what is being done
+	Aircraft []heardAircraftJSON `json:"aircraft"`
+}
+
+// heard lists the aircraft your station has heard in the last few minutes, with where each is where that is known.
+// Query: minutes (5, 10, 15 or 30; default is the configured one).
+func (s *Server) heard(w http.ResponseWriter, r *http.Request) {
+	if s.Heard == nil {
+		fail(w, 404, "no station is set up: put station: {ident: <your station's name on airframes.io>} in config.yaml and restart")
+		return
+	}
+	minutes := s.HeardMinutes
+	if minutes == 0 {
+		minutes = 15
+	}
+	if m, err := strconv.Atoi(r.URL.Query().Get("minutes")); err == nil && m > 0 {
+		minutes = m
+	}
+	snap, err := s.Heard.Snapshot(r.Context(), minutes)
+	if err != nil {
+		fail(w, 502, err.Error())
+		return
+	}
+	watched := map[string]bool{}
+	if ws, err := s.Store.ListWatches(true); err == nil {
+		for _, e := range ws {
+			if e.Hex != "" {
+				watched[strings.ToUpper(e.Hex)] = true
+			}
+		}
+	}
+	def := s.HeardMinutes
+	if def == 0 {
+		def = 15
+	}
+	out := heardJSON{Station: heardStationJSON{Ident: snap.Station.Ident, ID: snap.Station.ID, Lat: snap.Station.Lat, Lon: snap.Station.Lon, Airport: snap.Station.Airport},
+		Minutes: snap.Minutes, Default: def, Options: HeardWindows, Asof: snap.Asof, Error: snap.Error, Loading: snap.Loading, Status: snap.Status, Aircraft: []heardAircraftJSON{}}
+	res := &waypoints.Resolver{Store: s.Store, Nav: s.Nav}
+	for _, a := range snap.Aircraft {
+		j := heardAircraftJSON{Hex: a.Hex, Tail: a.Tail, Flight: a.Flight, Type: a.Type, First: a.First, Last: a.Last, Messages: a.Messages,
+			Kind: a.Kind, Summary: a.Summary, Watched: watched[a.Hex]}
+		if t := s.Store.TypeForHex(a.Hex); t != "" {
+			j.Type = t // one you entered, or one a feed gave us before
+		}
+		j.Country, j.CountryCode, _ = regs.CountryFor(a.Hex, a.Tail)
+		if a.Tail != "" {
+			j.HexMismatch = regs.HexMismatch(a.Hex, a.Tail)
+		}
+		if p := a.Pos; p != nil {
+			j.Pos = &heardPosJSON{Lat: p.Lat, Lon: p.Lon, AltFt: p.AltFt, Track: p.Track, GS: p.GS, T: p.T, Source: p.Source}
+		}
+		pj := func(p heard.Position) heardPosJSON {
+			return heardPosJSON{Lat: p.Lat, Lon: p.Lon, AltFt: p.AltFt, Track: p.Track, GS: p.GS, T: p.T, Source: p.Source}
+		}
+		if a.MsgPos != nil {
+			p := pj(*a.MsgPos)
+			j.MsgPos = &p
+		}
+		for _, p := range a.Trail {
+			j.Trail = append(j.Trail, pj(p))
+		}
+		for _, m := range s.Heard.Heard(a.Hex) {
+			if m.Lat == nil && len(atisAirportsOf(m.Message)) == 0 {
+				continue
+			}
+			mj := s.messageBase(m.Message, res)
+			mj.Raw, mj.Detail, mj.Waypoints, mj.Level = "", "", nil, m.Level
+			j.Marks = append(j.Marks, mj)
+		}
+		out.Aircraft = append(out.Aircraft, j)
+	}
+	writeJSON(w, 200, out)
+}
+
+// heardMessages returns the messages of one aircraft: those the station heard, oldest first, or with all=1 what airframes.io holds for it
+// from every station over the last day (one request).
+func (s *Server) heardMessages(w http.ResponseWriter, r *http.Request) {
+	if s.Heard == nil {
+		fail(w, 404, "no station is set up")
+		return
+	}
+	hex, ok := noteHex(w, r)
+	if !ok {
+		return
+	}
+	var ms []heard.Msg
+	if r.URL.Query().Get("all") == "1" {
+		var err error
+		if ms, err = s.Heard.History(r.Context(), hex); err != nil {
+			status := 502
+			if errors.Is(err, context.Canceled) {
+				status = 499
+			}
+			fail(w, status, err.Error())
+			return
+		}
+	} else {
+		ms = s.Heard.Heard(hex)
+	}
+	res := &waypoints.Resolver{Store: s.Store, Nav: s.Nav}
+	out := make([]messageJSON, 0, len(ms))
+	for _, m := range ms {
+		j := s.messageBase(m.Message, res)
+		j.Level = m.Level
+		out = append(out, j)
+	}
+	writeJSON(w, 200, out)
+}

@@ -39,11 +39,21 @@ func normFlight(s string) (string, bool) {
 // It reports whether a new row was written; messages without text, and
 // repeats of a message already held, return false.
 func Ingest(st *store.Store, hexAddr string, raw airframes.Message) (bool, error) {
-	text := string(raw.Text)
-	if text == "" {
+	m, ok := Decode(st, hexAddr, raw)
+	if !ok {
 		return false, nil
 	}
-	m := store.Message{
+	return st.AddMessage(m)
+}
+
+// Decode is Ingest without the storing: our own decode of one airframes.io message, filed under hexAddr, as it would be stored. ok is
+// false for a message with no text. It reads the store (to judge a position against the aircraft's other fixes) and writes nothing.
+func Decode(st *store.Store, hexAddr string, raw airframes.Message) (m store.Message, ok bool) {
+	text := string(raw.Text)
+	if text == "" {
+		return store.Message{}, false
+	}
+	m = store.Message{
 		ID: raw.ID, Hex: hexAddr, T: raw.Timestamp.UTC(), Label: string(raw.Label), BlockID: string(raw.BlockID),
 		MsgNum: string(raw.MessageNumber), SourceType: string(raw.SourceType), Station: string(raw.Station.Ident),
 		Freq: raw.Frequency, Text: text,
@@ -56,7 +66,7 @@ func Ingest(st *store.Store, hexAddr string, raw airframes.Message) (bool, error
 	dir := directionOf(m.AFDir, m.FromHex, m.ToHex, hexAddr)
 
 	decodeInto(st, &m, dir)
-	return st.AddMessage(m)
+	return m, true
 }
 
 // decodeInto fills m's derived fields (everything from our own decode of the

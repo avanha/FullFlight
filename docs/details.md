@@ -748,6 +748,63 @@ shows that one; Esc or the cross closes it. A station that is not in the list, o
 The size of the database is measured every five minutes at most, because reading every page holds up the writers for a moment (half
 a second for 70 MB). The counts start from the day this feature was installed; the table is `request_count`.
 
+## Heard by your own station
+
+If you run a receiving station that feeds airframes.io, `/heard.html` (hamburger menu, "Heard by my station") shows what it is hearing:
+the aircraft its messages came from in the last 5, 10, 15 or 30 minutes (15 to begin with), drawn on the map where we know where each
+is, and every one listed at the left. It is laid out as the map page is: the **airframes** in a column on the left, and under them the
+**messages** of the one chosen (each folds away from its heading), the map beside them. It is off until the config names the station:
+
+    station:
+      ident: OV-KEIK-VDL     # its name on airframes.io; or id: 237407385 (its number), which skips one lookup
+      minutes: 15            # the window the page opens with
+      refresh: 30s           # least time between fetches while the page is open (at least 15s)
+
+**Where the messages come from.** `GET /v1/messages?station_ids=<number>` on airframes.io, which is the only name it filters on
+(`station`, `stationId`, `station_id`, `stationIdent` and `ident` are ignored and return every station's messages). The number comes
+from the config, or is looked up once from the name (`/stations/ident/<name>`), and with it the station's position for the map.
+The free limit is 60 requests a minute. The first look goes back half an hour, a hundred messages a page (a busy station delivers about
+a hundred every four minutes, so a dozen requests at most); each later one asks only for what is newer, and no sooner than
+`refresh`. **Nothing is fetched while the page is closed**; while it is open the page asks the server every 20 s and the server
+asks airframes.io when its copy is `refresh` old.
+
+**It does not make the page wait.** The server answers at once with what it holds and fetches in the background, one refresh at a time; each page
+of messages is filed as it arrives (the older ones are put in their place), and then the ADS-B sources are asked where the aircraft are. While
+that goes on the answer says `loading` and what it is doing, and the page shows it with a spinner ("Fetching what the station heard (page 2)...")
+and asks again in two seconds instead of twenty; the first look at a busy station fills in over a few seconds, and a reload after that is
+instant. The browser also keeps the last view it showed (up to 30 minutes, if under 1.5 MB), so opening the page draws that at once ("Showing
+what was heard 40s ago, updating...") while the server is asked, with the window chosen last time; aircraft that have left the window since are dropped.
+
+**What is kept.** The messages are decoded by our own decoder, as for a watched aircraft, and kept **in memory** for 30 minutes (150 an
+aircraft), not stored: a station like this one would add some hundred thousand messages a day to the database. Restarting forgets them.
+An aircraft is the one airframes.io names for the message (its `airframe.icao`), so a wrong address there (see Airframes) files its
+messages under that address.
+
+**Where each aircraft is.** The newer of two positions: one a message carried (ADS-C, CPDLC, FMS and airline position reports), and one from
+adsb.lol or adsb.fi, asked for the heard aircraft by address, 25 to a request, at most once a minute. A position more than half an hour old
+is not shown; the map fades one over five minutes old. Aircraft with neither say "position unknown" in the list (an aircraft is often heard
+on VHF before, or after, any source has its position). A plane is blue for an ADS-B position and orange for one from a message, and turns to its track.
+
+**What the map shows.** The map draws the messages the way the map page does (`static/msgmap.js` and `msgmap.css` are shared by the two pages, so a
+change to how a kind of report looks changes it in both): every message that carried a position is a **dot in its kind's colour** (ADS-C orange,
+CPDLC purple, FMS green, airline reports ochre, and so on; grey when the position was impossible, faint and dotted when its time is unverified),
+with the same hover; a report that gave **wind** has its **wind barb** under the dot; a **D-ATIS, METAR or TAF request** (which has no position)
+is a small purple diamond where the aircraft probably was, worked out between the track's points either side of it. The **legend** at the bottom
+left lists the kinds, and unticking one hides its dots and barbs. Choosing a message (in the list, or by clicking its dot or diamond) rings it,
+draws the fixes a CPDLC report named and, for an ATIS request, the airports it asked about, zooming out to take them in. Where ADS-B put the
+aircraft when asked, a small hollow blue dot is drawn, as on the map page, and a **track** joins every position held for the aircraft in the
+window, oldest first (the chosen aircraft's is thicker). An impossible position is not on the track, nor where the plane is drawn. The plane is where
+the aircraft is now: blue for an ADS-B position, orange for one from a message. The window decides which aircraft are listed, not how much of one's track: every dot has its line, however old (up to the half hour held; a position is held as long as the message that gave it, which is listed by when it arrived, so a report that was a long time in coming, such as an ACMF report made at 20:16 and delivered at 20:28, is not dropped for being old).
+Not drawn here, as it needs a flight to be worked out: the projection ahead and the flight plan.
+
+**The messages of one aircraft.** Click it on the map or in the list (click it again to let go of it; choosing one on the map scrolls its entry into view in the list): the messages it sent are listed under the
+airframes, newest first (time, label, our summary; click one for the raw text and its position, and a message with one is marked and ringed on the map). **ⓘ** on a message
+opens the panel the map page has, on the right, with how it was received: the station and where it is, the link, frequency, signal level and
+the message and block numbers, the decoded and raw text. It follows the message you choose until it is closed (Esc or ✕). Above the messages are
+**Watch** (to follow the aircraft on the map page) and **Every station's** messages (last 24h), which asks airframes.io for what every station heard from it, up to a page of them (one request).
+
+API: `GET /api/heard?minutes=N`, `GET /api/heard/{hex}/messages[?all=1]`.
+
 ## Backfilling a track from adsb.lol's archive
 
 ADS-B polling only records what is in the air while an aircraft is being followed. adsb.lol also publishes every day's tracking

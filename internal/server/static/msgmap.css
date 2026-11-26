@@ -1,0 +1,15 @@
+/* What the map pages (index.html, heard.html) draw for a message: the legend's glyphs, wind barbs, D-ATIS diamonds, named fixes and hovers. */
+.lg { display: inline-flex; align-items: center; vertical-align: middle; margin-right: 3px; }
+.lg i { display: inline-block; box-sizing: content-box; }
+.lg .st { width: 8px; height: 0; border-top: var(--w, 2px) solid currentColor; }
+.lg .dot { width: 5px; height: 5px; border-radius: 50%; border: 1.5px solid currentColor; background: currentColor; }
+.lg .dot.hollow { background: #fff; }
+body.bysource .lg .st { border-top-style: var(--dash, solid); }   /* the by-source view draws each source in its own dash */
+/* Leaflet keeps a tooltip on one line; a long line (where a landed aircraft says how it was inferred) wraps instead */
+.leaflet-tooltip { white-space: normal; width: max-content; max-width: 340px; overflow-wrap: break-word; }
+.atis-dot-wrap { background: none; border: none; }
+.atis-dot { width: 6px; height: 6px; margin: 4px; transform: rotate(45deg); background: #7c3aed; cursor: pointer; }   /* the 14 px box around it is what is clicked */
+.wpt-wrap { background: none; border: none; }
+.wpt { width: 8px; height: 8px; margin: 3px; transform: rotate(45deg); background: #fff; border: 2px solid #1d3557; box-sizing: content-box; }
+.wpt.est { border-style: dashed; border-color: #6b7a8f; background: transparent; opacity: .9; }
+.windbarb-wrap { background: none; border: none; }

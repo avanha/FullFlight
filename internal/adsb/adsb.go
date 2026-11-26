@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -186,6 +187,29 @@ func NewClient(sources ...Source) *Client {
 
 func (c *Client) Hex(ctx context.Context, hex string) ([]Aircraft, error) {
 	return c.query(ctx, func(s Source) string { return "/hex/" + url.PathEscape(strings.ToLower(hex)) })
+}
+
+// MaxHexes is how many addresses one Hexes request names: the sources take a comma separated list in the path, and the address
+// has to stay short.
+const MaxHexes = 25
+
+var hexAddr = regexp.MustCompile(`^[0-9A-Fa-f]{6}$`)
+
+// Hexes asks for several aircraft in one request (adsb.lol and adsb.fi both take a comma separated list). Addresses that are not six hex
+// digits are left out, and at most MaxHexes are asked for; a longer list is the caller's to split. An aircraft the sources do not
+// have is simply absent from the answer.
+func (c *Client) Hexes(ctx context.Context, hexes []string) ([]Aircraft, error) {
+	var ok []string
+	for _, h := range hexes {
+		if hexAddr.MatchString(h) && len(ok) < MaxHexes {
+			ok = append(ok, strings.ToLower(h))
+		}
+	}
+	if len(ok) == 0 {
+		return nil, nil
+	}
+	list := strings.Join(ok, ",") // (not escaped: a source would not see the commas as separators)
+	return c.query(ctx, func(s Source) string { return "/hex/" + list })
 }
 
 func (c *Client) Callsign(ctx context.Context, cs string) ([]Aircraft, error) {

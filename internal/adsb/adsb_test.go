@@ -467,3 +467,34 @@ func TestRepeated429sBackOffLongerAndADailyLimitWaitsAnHour(t *testing.T) {
 		t.Errorf("not asked again after the hour: %d", asked-before)
 	}
 }
+
+// Several aircraft go in one request, as a comma separated list in the path; bad addresses are dropped and the list is capped.
+func TestHexesAskForSeveralAtOnce(t *testing.T) {
+	var paths []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		paths = append(paths, r.URL.EscapedPath())
+		w.Write([]byte(`{"ac":[{"hex":"a81a4c","lat":40.1,"lon":-104.9,"flight":"DAL2915 ","alt_baro":12000,"seen_pos":2}]}`))
+	}))
+	defer srv.Close()
+	c := NewClient(Source{Name: "s", BaseURL: srv.URL, RegPath: "reg"})
+	c.MinSpacing = time.Millisecond
+	ac, err := c.Hexes(context.Background(), []string{"A81A4C", "ad1927", "not hex", "", "12345"})
+	if err != nil || len(ac) != 1 || ac[0].Hex != "A81A4C" {
+		t.Fatalf("%v %+v", err, ac)
+	}
+	if len(paths) == 0 || paths[0] != "/hex/a81a4c,ad1927" {
+		t.Errorf("path %v", paths)
+	}
+	if ac, err := c.Hexes(context.Background(), []string{"bad"}); err != nil || ac != nil {
+		t.Errorf("nothing to ask for: %v %v", ac, err)
+	}
+	many := make([]string, 40)
+	for i := range many {
+		many[i] = "A00000"[:5] + string(rune('0'+i%10))
+	}
+	paths = nil
+	c.Hexes(context.Background(), many)
+	if got := strings.Count(paths[0], ",") + 1; got != MaxHexes {
+		t.Errorf("asked for %d, want %d", got, MaxHexes)
+	}
+}

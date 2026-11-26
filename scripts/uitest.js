@@ -2,7 +2,8 @@ const fs = require('fs'), vm = require('vm'), assert = require('assert');
 // Drives the real page script in internal/server/static/index.html against a fake DOM and a
 // recording fake Leaflet. Run with: node scripts/uitest.js
 const html = fs.readFileSync(require('path').join(__dirname, '../internal/server/static/index.html'), 'utf8');
-const src = html.match(/<script>\n(const map[\s\S]*?)<\/script>/)[1];
+const msgmap = fs.readFileSync(require('path').join(__dirname, '../internal/server/static/msgmap.js'), 'utf8');   // loaded before the page's script, as the page does
+const src = msgmap + '\n' + html.match(/<script>\n(const map[\s\S]*?)<\/script>/)[1];
 
 // Two elements with one id make $('#id') find the first, and whatever draws into the second draws into the wrong place
 // (a route-suggestion list once took over the airport list this way). Every page must have each id once, and every

@@ -101,3 +101,22 @@ func TestBackfillConfig(t *testing.T) {
 		t.Error("a negative limit")
 	}
 }
+
+func TestStationIsOffUntilNamed(t *testing.T) {
+	c, err := load(t, "{}")
+	if err != nil || c.StationOn() || c.Station.Minutes != 15 || c.Station.Refresh != 30*time.Second {
+		t.Fatalf("%+v %v", c.Station, err)
+	}
+	c, err = load(t, "station: {ident: OV-KEIK-VDL, minutes: 10, refresh: 45s}")
+	if err != nil || !c.StationOn() || c.Station.Ident != "OV-KEIK-VDL" || c.Station.Minutes != 10 || c.Station.Refresh != 45*time.Second {
+		t.Fatalf("%+v %v", c.Station, err)
+	}
+	if c, err = load(t, "station: {id: 237407385}"); err != nil || !c.StationOn() || c.Station.ID != 237407385 {
+		t.Fatalf("%+v %v", c.Station, err)
+	}
+	for _, bad := range []string{"station: {minutes: 20}", "station: {refresh: 5s}", "station: {id: -1}"} {
+		if _, err := load(t, bad); err == nil {
+			t.Errorf("%s was accepted", bad)
+		}
+	}
+}

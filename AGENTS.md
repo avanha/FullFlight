@@ -16,19 +16,20 @@ the app section by section) and `HANDOFF.md` (design, data-source findings and d
 - `internal/history/` reads adsb.lol's daily archives (cached by hand) into positions for the time before an aircraft was followed.
 - `internal/tilecache/` serves OpenStreetMap's tiles from a directory (optional), following OSM's policy for a caching proxy.
 - `internal/weather/` records the radar tiles around followed aircraft (see `docs/weather-recording-plan.md`).
+- `internal/heard/` follows the aircraft your own receiving station hears (the Heard page).
 - `internal/flights/` divides an aircraft's history into flights; `internal/airlines/` maps airline codes;
   `internal/flightplan/`, `internal/waypoints/`, `internal/navdata/`, `internal/airports/` hold route and place data.
   `internal/regs/` works out a hex from a US, Canadian or Australian registration and back (the countries whose addresses follow a rule).
 - `internal/reqcount/` counts the requests we make to other services, by host (shown on the stats page).
 - `internal/store/` is SQLite (tables `watch`, `position`, `message`, `fix`, `airframe`, ...), `internal/server/` the HTTP API,
-  `internal/server/static/index.html` the whole map page (HTML, CSS and script in one file).
-- `scripts/uitest.js` (the map page), `scripts/uitest-notes.js` (notes and airframes) and `scripts/uitest-backfill.js`, `scripts/uitest-stations.js`, `scripts/uitest-stats.js` and `scripts/uitest-explain.js` drive the page scripts against a fake DOM and, for the map, a recording fake Leaflet.
+  `internal/server/static/index.html` the whole map page (HTML, CSS and script in one file); `static/msgmap.js` and `msgmap.css` are what the map page and the Heard page share for drawing a message (its colour, dot, hover, wind barb, ATIS diamond), so change them there, not in either page.
+- `scripts/uitest.js` (the map page), `scripts/uitest-notes.js` (notes and airframes) and `scripts/uitest-backfill.js`, `scripts/uitest-stations.js`, `scripts/uitest-heard.js`, `scripts/uitest-stats.js` and `scripts/uitest-explain.js` drive the page scripts against a fake DOM and, for the map, a recording fake Leaflet.
 - `testdata/` real sample messages and API responses. `docs/` is the GitHub Pages home page plus API notes.
 
 ## Build and test
 
     go vet ./... && go test ./...
-    node scripts/uitest.js && node scripts/uitest-notes.js && node scripts/uitest-backfill.js && node scripts/uitest-stations.js && node scripts/uitest-stats.js && node scripts/uitest-explain.js   # needs node; not part of go test
+    node scripts/uitest.js && node scripts/uitest-notes.js && node scripts/uitest-backfill.js && node scripts/uitest-stations.js && node scripts/uitest-heard.js && node scripts/uitest-stats.js && node scripts/uitest-explain.js   # needs node; not part of go test
 
 Only Go is needed (no C compiler or libraries; `CGO_ENABLED=0` builds). Run the Go tests after any change, and the node scripts
 after any change to the pages or their helpers. If node is not installed, say so rather than claiming the page is tested; a

@@ -35,14 +35,16 @@ import (
 var static embed.FS
 
 type Server struct {
-	Store       *store.Store
-	Nav         *navdata.DB // optional waypoint database
-	Username    string
-	Password    string // empty disables auth (config only allows that on loopback)
-	Now         func() time.Time
-	Backfill    *history.Manager // nil when backfill is off in the config
-	StationList StationSource    // airframes.io's list of receiving stations; nil if there is none
-	Tiles       *tilecache.Cache // serves OpenStreetMap tiles from disk; nil sends the browser to OSM itself
+	Store        *store.Store
+	Nav          *navdata.DB // optional waypoint database
+	Username     string
+	Password     string // empty disables auth (config only allows that on loopback)
+	Now          func() time.Time
+	Backfill     *history.Manager // nil when backfill is off in the config
+	StationList  StationSource    // airframes.io's list of receiving stations; nil if there is none
+	Tiles        *tilecache.Cache // serves OpenStreetMap tiles from disk; nil sends the browser to OSM itself
+	Heard        HeardSource      // your own station's heard aircraft; nil when no station is set up
+	HeardMinutes int              // the window the Heard page opens with
 
 	WeatherDir       string // where recorded radar tiles are kept; empty serves none
 	WeatherRecording bool   // the recorder is on
@@ -85,6 +87,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/fixes", s.fixes)
 	mux.HandleFunc("GET /api/airports", s.airports)
 	mux.HandleFunc("GET /api/stats", s.stats)
+	mux.HandleFunc("GET /api/heard", s.heard)
+	mux.HandleFunc("GET /api/heard/{hex}/messages", s.heardMessages)
 	mux.HandleFunc("GET /api/stations", s.listStations)
 	mux.HandleFunc("POST /api/stations/refresh", s.refreshStations)
 	mux.HandleFunc("GET /api/backfill", s.backfillStatus)
@@ -936,6 +940,7 @@ type messageJSON struct {
 	MsgNum         string         `json:"msg_num,omitempty"`  // the airline's message number, where the link gives one
 	BlockID        string         `json:"block_id,omitempty"` // the ACARS block id
 	RxCount        int            `json:"rx_count"`
+	Level          *float64       `json:"level,omitempty"` // the signal level at the station, in dB (the Heard page)
 	Lat            *float64       `json:"lat,omitempty"`
 	Lon            *float64       `json:"lon,omitempty"`
 	AltFt          *float64       `json:"alt_ft,omitempty"`
@@ -1022,6 +1027,35 @@ type waypointJSON struct {
 	AltFt  *float64   `json:"alt_ft,omitempty"`
 }
 
+// messageBase is a stored message as the pages take it: what it says, how it was received, where it was, the weather it gave, the airports it
+// names and the fixes it passed. The map page's list adds what only a whole aircraft's history can say (the flight it belongs to, its parts);
+// the Heard page uses this as it is.
+func (s *Server) messageBase(m store.Message, res *waypoints.Resolver) messageJSON {
+	j := messageJSON{Undecoded: m.Kind == "unknown" || m.Summary == "MIAM (not decoded)" || strings.HasPrefix(m.Summary, "MIAM data block"), ID: m.ID, T: m.T, Label: m.Label, Kind: m.Kind, Direction: m.Direction, Summary: m.Summary,
+		Detail: m.Detail, Raw: m.Text, Tail: m.Tail, Flight: m.Flight, Callsign: m.Callsign, Station: m.Station, Source: m.SourceType, Freq: m.Freq, MsgNum: m.MsgNum, BlockID: m.BlockID,
+		RxCount: m.RxCount, Lat: m.Lat, Lon: m.Lon, AltFt: m.AltFt, PosT: m.PosT, Suspect: m.Suspect, TimeNote: m.TimeNote, TimeUnverified: m.TimeFlag,
+		Mismatch: m.Mismatch, AFTail: m.AFTail, AFFlight: m.AFFlight}
+	if !m.At.IsZero() && !m.At.Equal(m.T) {
+		at := m.At
+		j.At, j.AtBasis = &at, m.AtBasis
+	}
+	j.Route = s.routeWaypoints(m.Route)
+	j.Airports = atisAirportsOf(m)
+	if m.WxDir != nil || m.WxKt != nil || m.WxTemp != nil {
+		j.Wx = &wxJSON{DirDeg: m.WxDir, Kt: m.WxKt, TempC: m.WxTemp}
+	}
+	j.GS, j.Trk = m.GS, m.Trk
+	for _, w := range res.Resolve(m) {
+		wj := waypointJSON{Name: w.Name, Role: w.Role, Lat: w.Lat, Lon: w.Lon, Exact: w.Exact, Source: w.Source, How: w.How, AltFt: w.AltFt}
+		if !w.T.IsZero() {
+			t := w.T
+			wj.T = &t
+		}
+		j.Waypoints = append(j.Waypoints, wj)
+	}
+	return j
+}
+
 // messages returns an aircraft's decoded datalink messages, oldest first.
 // Query: hours (default 48, max 336), limit (default 300, max 1000).
 func (s *Server) messages(w http.ResponseWriter, r *http.Request) {
@@ -1051,14 +1085,8 @@ func (s *Server) messages(w http.ResponseWriter, r *http.Request) {
 		byID[m.ID] = m
 	}
 	for _, m := range ms {
-		j := messageJSON{Assembled: m.ID < 0, PartOf: partOf[m.ID], Undecoded: m.Kind == "unknown" || m.Summary == "MIAM (not decoded)" || strings.HasPrefix(m.Summary, "MIAM data block"), ID: m.ID, T: m.T, Label: m.Label, Kind: m.Kind, Direction: m.Direction, Summary: m.Summary,
-			Detail: m.Detail, Raw: m.Text, Tail: m.Tail, Flight: m.Flight, Callsign: m.Callsign, Station: m.Station, Source: m.SourceType, Freq: m.Freq, MsgNum: m.MsgNum, BlockID: m.BlockID,
-			RxCount: m.RxCount, Lat: m.Lat, Lon: m.Lon, AltFt: m.AltFt, PosT: m.PosT, Suspect: m.Suspect, TimeNote: m.TimeNote, TimeUnverified: m.TimeFlag,
-			Mismatch: m.Mismatch, AFTail: m.AFTail, AFFlight: m.AFFlight}
-		if !m.At.IsZero() && !m.At.Equal(m.T) {
-			at := m.At
-			j.At, j.AtBasis = &at, m.AtBasis
-		}
+		j := s.messageBase(m, res)
+		j.Assembled, j.PartOf = m.ID < 0, partOf[m.ID]
 		// A message with no flight of its own that airframes.io tagged with another flight number, and no time of its own to put it
 		// there: if that flight is one we have and the message falls outside it, it belongs to that flight (it was delivered late).
 		// Only for VHF, where volunteers' ground stations are known to upload late; a satellite station stamps a message as it arrives,
@@ -1078,22 +1106,8 @@ func (s *Server) messages(w http.ResponseWriter, r *http.Request) {
 				j.Elsewhere = &elsewhereJSON{Flight: m.AFFlight, ID: o.ID}
 			}
 		}
-		j.Route = s.routeWaypoints(m.Route)
-		j.Airports = atisAirportsOf(m)
 		for _, id := range parts[m.ID] {
 			j.Parts = append(j.Parts, partJSON{ID: id, T: byID[id].T, Label: byID[id].Label})
-		}
-		if m.WxDir != nil || m.WxKt != nil || m.WxTemp != nil {
-			j.Wx = &wxJSON{DirDeg: m.WxDir, Kt: m.WxKt, TempC: m.WxTemp}
-		}
-		j.GS, j.Trk = m.GS, m.Trk
-		for _, w := range res.Resolve(m) {
-			wj := waypointJSON{Name: w.Name, Role: w.Role, Lat: w.Lat, Lon: w.Lon, Exact: w.Exact, Source: w.Source, How: w.How, AltFt: w.AltFt}
-			if !w.T.IsZero() {
-				t := w.T
-				wj.T = &t
-			}
-			j.Waypoints = append(j.Waypoints, wj)
 		}
 		out = append(out, j)
 	}

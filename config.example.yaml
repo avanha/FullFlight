@@ -43,3 +43,9 @@ weather:                       # optional: keep the radar around followed flight
   max_mib: 1024                # the oldest frames are deleted to stay within this
   every: 30m                   # how often to visit RainViewer (10m to 100m; it lists only 2 hours, so a missed visit loses radar for good)
   step: 20m                    # time between the frames kept (10m, 20m, 30m ... 1h); RainViewer makes one every 10m
+
+station:                       # optional: your own receiving station, for the Heard page (aircraft it has heard, and where they are)
+  ident: OV-KEIK-VDL           # its name on airframes.io; or give its number with id: and skip the lookup
+  # id: 237407385
+  minutes: 15                  # the window the page opens with: 5, 10, 15 or 30
+  refresh: 30s                 # least time between fetches of its messages while the page is open (at least 15s)
