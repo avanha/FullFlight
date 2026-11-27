@@ -797,7 +797,9 @@ window, oldest first (the chosen aircraft's is thicker). An impossible position 
 the aircraft is now: blue for an ADS-B position, orange for one from a message. The window decides which aircraft are listed, not how much of one's track: every dot has its line, however old (up to the half hour held; a position is held as long as the message that gave it, which is listed by when it arrived, so a report that was a long time in coming, such as an ACMF report made at 20:16 and delivered at 20:28, is not dropped for being old).
 Not drawn here, as it needs a flight to be worked out: the projection ahead and the flight plan.
 
-**Like the other pages.** The page is made of what the others use: the "← Map" link in its corner (every page has it; the map page's menu lists the pages), the aircraft rows with the **notes** button (the notes panel of the map page and the Airframes page, closed by Esc as the message panel is), the type with its star where you entered it by hand, the address that copies with a double click, and the ⚠ where the address cannot be the registration's; the Watch button of the Airframes page; the folding sections and the message list of the map page; and the map, with the same tiles, zoom and hovers. Change any of them in one place and it changes in all (see `AGENTS.md`).
+**The flight, as reported and as flown.** A row shows the flight as the messages call it and, in brackets, the callsign ADS-B gives when that is not the same (`NW0912 (DAL912)`: Delta's ACARS still writes Northwest's `NW` for some flights). The flight division treats `NW` as Delta's, so NW0912 and DAL912 are one flight.
+
+**Like the other pages.** The page is made of what the others use: the "← Map" link in its corner (every page has it; the map page's menu lists the pages), the aircraft rows with the **notes** button (the notes panel of the map page and the Airframes page, closed by Esc as the message panel is), the type with its star where you entered it by hand, the registration, flight and address that copy with a double click (and a copy button for the registration, in the row only), and the ⚠ where the address cannot be the registration's; the Watch button of the Airframes page; the folding sections and the message list of the map page; and the map, with the same tiles, zoom and hovers. Change any of them in one place and it changes in all (see `AGENTS.md`).
 
 **The messages of one aircraft.** Click it on the map or in the list (click it again to let go of it; choosing one on the map scrolls its entry into view in the list): the messages it sent are listed under the
 airframes, newest first (time, label, our summary; click one for the raw text and its position, and a message with one is marked and ringed on the map). **ⓘ** on a message
@@ -969,6 +971,11 @@ times in them join the evidence for a flight's route and departure.
   of them are in its detail text. A heading is read; the other numbers of a point (speeds and weights, probably) are not.
   British Airways' A320s send the same report (`CCG-TTNO,NOV12,140932,EDDB,EGLL,0979`, checked against ADS-B: the aircraft was where it
   says at that time); its time places it, because the station may hold it for two days, and the summary says when it was written.
+  `REP239` (Delta: `.../239N545DE0912112726074017777N39599W104819330-26-53325 56AH0505 ...KSLCKATL ...0.7800`) is a position report in fixed
+  columns: tail, month, day, year and time, then latitude, longitude, altitude, total and static temperature, wind, and later the route and the
+  Mach number. Checked against the times received and the track. Blanks stand for zeros.
+- **Wind in the decoded text.** Whenever a decoder reads a wind (and temperature) from a message, the decoded text says it ("Wind 278°/32 kt,
+  temperature -48°C"), whether or not the decoder wrote it out itself; the map's wind barb is drawn from the same values.
 - **Aircraft condition monitoring reports** (label `H1`, Air France, KLM, LATAM, China Cargo, EVA Air, United and Air Canada:
   `ACM01ACM211BSF-GSQL  AFR98E  LFPGKIAH131126  67TR120825…`): the header gives the report number, the registration, the flight, the
   route, the date and the time of the event, and so counts as a route report: `KLM condition monitoring report 211 KLM809

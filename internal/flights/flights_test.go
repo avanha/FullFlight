@@ -110,6 +110,12 @@ func TestParseAndSame(t *testing.T) {
 	if !same(up1, up2) || !same(up2, up3) || same(up1, up4) || up1.display != "5X65" {
 		t.Errorf("UP65 / UPS0065 / 5X65: %v %v %v display %q", same(up1, up2), same(up2, up3), same(up1, up4), up1.display)
 	}
+	// Delta writes NW0912 in its messages (Northwest's code) for the flight ADS-B calls DAL912: one flight
+	nw, _ := parse("NW0912")
+	dal, _ := parse("DAL912")
+	if !same(nw, dal) || nw.display != "DL912" {
+		t.Errorf("NW0912 / DAL912: %v display %q", same(nw, dal), nw.display)
+	}
 	// an airline we have no table entry for: the 3- and 2-letter codes with one initial are taken as one
 	u1, _ := parse("ABC123")
 	u2, _ := parse("AB123")

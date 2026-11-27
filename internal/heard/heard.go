@@ -71,7 +71,8 @@ type Position struct {
 type Aircraft struct {
 	Hex      string
 	Tail     string
-	Flight   string
+	Flight   string // as the messages call it (Delta writes NW0912 for what ADS-B calls DAL912)
+	Callsign string // as ADS-B calls it
 	Type     string // from ADS-B, when the sources have it
 	First    time.Time
 	Last     time.Time
@@ -599,6 +600,9 @@ func (t *Tracker) placeOne(a adsb.Aircraft, now time.Time) {
 	}
 	if a.Type != "" {
 		tr.a.Type = a.Type
+	}
+	if c := a.Callsign(); c != "" {
+		tr.a.Callsign = c
 	}
 	if !a.HasPosition(positionMaxAge) {
 		return

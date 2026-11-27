@@ -99,13 +99,15 @@ function ensureMap() {
     {collapsed: false, position: 'bottomleft'}).addTo(map);
 }
 
+// The flight as the messages call it, and as ADS-B does when that is not the same (NW0912 · DAL912).
+const flightText = a => [a.flight, a.callsign && a.callsign !== a.flight ? (a.flight ? `(${a.callsign})` : a.callsign) : ''].filter(Boolean).join(' ');
 const posLine = p => `${latlonText(p.lat, p.lon)}${p.alt_ft != null ? ', ' + num(p.alt_ft) + ' ft' : ''}`;
 // What the hover on an aircraft says: who it is, where, how fast, how we know, and what it last said.
 function aircraftTip(a) {
   const p = a.pos;
   const alt = p && p.alt_ft != null ? `${num(p.alt_ft)} ft` : p ? 'altitude unknown' : '';
   const motion = p ? [p.gs != null ? `${num(p.gs)} kt` : '', p.track != null ? `track ${Math.round(p.track)}°` : ''].filter(Boolean).join(' · ') : '';
-  return tip(name(a) + (a.flight ? ' · ' + a.flight : ''), [a.hex, a.type].filter(Boolean).join(' · '), a.country, [alt, motion].filter(Boolean).join('  '),
+  return tip(name(a) + (flightText(a) ? ' · ' + flightText(a) : ''), [a.hex, a.type].filter(Boolean).join(' · '), a.country, [alt, motion].filter(Boolean).join('  '),
     p ? `position ${ago(p.t)} (${p.source === 'message' ? 'from a message' : p.source})` : 'position unknown',
     a.msg_pos && !same(a.msg_pos, p) ? `last heard position ${ago(a.msg_pos.t)}` : '',
     `heard ${ago(a.last)} · ${a.messages} message${a.messages > 1 ? 's' : ''}`, clip(a.summary, 60));
@@ -210,7 +212,12 @@ function drawRing() {
 function row(a) {
   const li = el('li', a.hex === sel ? 'sel' : '');
   const top = el('div', 'rowtop');
-  top.append(document.createTextNode(name(a) + (a.flight ? ' \u00b7 ' + a.flight : '')), noteButton(a, openNotes));
+  // as the map page's list: the registration, the flight and the address copy with a double click; only the registration has the button
+  top.append(a.tail ? copyable(a.tail) : document.createTextNode(a.hex));
+  if (a.tail) top.append(copyButton(a.tail, 'the registration'));
+  if (a.flight) top.append(document.createTextNode(' \u00b7 '), copyable(a.flight));
+  if (a.callsign && a.callsign !== a.flight) top.append(document.createTextNode((a.flight ? ' (' : ' \u00b7 ') + a.callsign + (a.flight ? ')' : '')));
+  top.append(noteButton(a, openNotes));
   const small = el('small');   // the address copies with a double click, as in the map page's list
   small.append(copyable(a.hex), document.createTextNode([typeText(a), a.country].filter(Boolean).map(t => ' \u00b7 ' + t).join('')));
   const wrong = wrongAddress(a);
@@ -300,9 +307,8 @@ function drawMsgs() {
   all.title = 'Ask airframes.io for what every station heard from this aircraft, not only yours (one request)';
   all.onclick = async () => { allMode = !allMode; await loadMessages(); };
   const bar = el('p', 'hint');
-  bar.append(el('b', '', a ? name(a) + (a.flight ? ' \u00b7 ' + a.flight : '') : sel));
-  if (a && a.tail) bar.append(copyButton(a.tail, 'the registration'));
-  bar.append(copyButton(sel, 'the address'), document.createTextNode(' '), all);
+  bar.append(el('b', '', a ? name(a) + (flightText(a) ? ' \u00b7 ' + flightText(a) : '') : sel));
+  bar.append(document.createTextNode(' '), all);
   if (a && !a.watched) bar.append(watchButton(a, load));
   else if (a) bar.append(el('span', 'watching', 'watching'));
   const lines = [bar];

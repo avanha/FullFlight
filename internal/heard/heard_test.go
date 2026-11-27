@@ -223,7 +223,7 @@ func TestAPositionFromAMessageOrFromAdsb(t *testing.T) {
 	seen, alt := 3.0, 31000.0
 	lat, lon := 39.5, -104.5
 	ax := &fakeADSB{ac: map[string]adsb.Aircraft{
-		"A6ED3B": {Hex: "A6ED3B", Lat: &lat, Lon: &lon, AltBaro: adsb.AltBaro{Feet: &alt}, SeenPos: &seen, Type: "B738", Source: "adsb.lol"},
+		"A6ED3B": {Hex: "A6ED3B", Lat: &lat, Lon: &lon, AltBaro: adsb.AltBaro{Feet: &alt}, SeenPos: &seen, Type: "B738", Flight: "DAL912  ", Source: "adsb.lol"},
 		"AD1927": {Hex: "AD1927", Lat: &lat, Lon: &lon, SeenPos: &seen, Source: "adsb.fi"}, // newer than the message's
 	}}
 	tr := newTracker(af, ax, &now)
@@ -237,6 +237,9 @@ func TestAPositionFromAMessageOrFromAdsb(t *testing.T) {
 	}
 	if p := by["A6ED3B"].Pos; p == nil || p.Source != "adsb.lol" || p.Lat != 39.5 || p.AltFt == nil || *p.AltFt != 31000 || !p.T.Equal(t0.Add(-3*time.Second)) {
 		t.Errorf("an ADS-B position: %+v", p)
+	}
+	if by["A6ED3B"].Callsign != "DAL912" {
+		t.Errorf("the callsign ADS-B gives: %q", by["A6ED3B"].Callsign)
 	}
 	if by["A6ED3B"].Type != "B738" {
 		t.Errorf("type %q", by["A6ED3B"].Type)

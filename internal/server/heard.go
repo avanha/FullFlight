@@ -45,6 +45,7 @@ type heardAircraftJSON struct {
 	Hex         string         `json:"hex"`
 	Tail        string         `json:"tail,omitempty"`
 	Flight      string         `json:"flight,omitempty"`
+	Callsign    string         `json:"callsign,omitempty"` // ADS-B's name for the flight, which may not be the messages'
 	Type        string         `json:"type,omitempty"`
 	Country     string         `json:"country,omitempty"`
 	CountryCode string         `json:"country_code,omitempty"`
@@ -112,7 +113,7 @@ func (s *Server) heard(w http.ResponseWriter, r *http.Request) {
 		Minutes: snap.Minutes, Default: def, Options: HeardWindows, Asof: snap.Asof, Error: snap.Error, Loading: snap.Loading, Status: snap.Status, Aircraft: []heardAircraftJSON{}}
 	res := &waypoints.Resolver{Store: s.Store, Nav: s.Nav}
 	for _, a := range snap.Aircraft {
-		j := heardAircraftJSON{Hex: a.Hex, Tail: a.Tail, Flight: a.Flight, Type: a.Type, First: a.First, Last: a.Last, Messages: a.Messages,
+		j := heardAircraftJSON{Hex: a.Hex, Tail: a.Tail, Flight: a.Flight, Callsign: a.Callsign, Type: a.Type, First: a.First, Last: a.Last, Messages: a.Messages,
 			Kind: a.Kind, Summary: a.Summary, Watched: watched[a.Hex]}
 		if t := s.Store.TypeForHex(a.Hex); t != "" {
 			j.Type = t // one you entered, or one a feed gave us before

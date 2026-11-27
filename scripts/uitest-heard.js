@@ -102,7 +102,7 @@ const btn = (w, id, label) => all(q(w, id)).find(e => e.tag === 'button' && (lab
   assert.strictEqual(q(w, '#aircount').textContent, '(5)');
   const list = rowsOf(w, '#list');
   assert.strictEqual(list.length, 5);
-  assert.ok(text(list[0]).includes('N621DN · DL2915') && text(list[0]).includes('FL310'), text(list[0]));
+  assert.ok(text(list[0]).includes('N621DN📋 · DL2915') && text(list[0]).includes('FL310'), text(list[0]));
   assert.ok(text(list[0]).includes('heard at 8m ago'), 'and where it was last heard, apart from where it is now: ' + text(list[0]));
   assert.ok(text(list[1]).includes('message'), 'where a position came from');
   assert.ok(text(list[2]).includes('position unknown'), 'an aircraft with no position stays in the list');
@@ -294,6 +294,11 @@ const btn = (w, id, label) => all(q(w, id)).find(e => e.tag === 'button' && (lab
   await q(w, '#mpclose').onclick();
   assert.strictEqual(q(w, '#msgpanel').hidden, true);
 
+  // the flight as the messages call it, and as ADS-B does where that differs
+  assert.strictEqual(vm.runInContext('flightText(' + JSON.stringify({flight: 'NW0912', callsign: 'DAL912'}) + ')', w.ctx), 'NW0912 (DAL912)');
+  assert.strictEqual(vm.runInContext('flightText(' + JSON.stringify({flight: 'DL2915', callsign: 'DL2915'}) + ')', w.ctx), 'DL2915');
+  assert.strictEqual(vm.runInContext('flightText(' + JSON.stringify({callsign: 'DAL1'}) + ')', w.ctx), 'DAL1');
+
   // the rows and the bar over the messages share what the other pages have: notes, a type with its star, the address and registration to copy
   assert.ok(text(rowsOf(w, '#list')[1]).includes('B738*'), 'a type entered by hand has its star');
   const nb = all(rowsOf(w, '#list')[0]).find(e => e.className === 'notebtn');
@@ -305,8 +310,10 @@ const btn = (w, id, label) => all(q(w, id)).find(e => e.tag === 'button' && (lab
   assert.strictEqual(q(w, '#notespanel').hidden, false);
   assert.strictEqual(q(w, '#notestitle').textContent, 'Notes \u00b7 N621DN \u00b7 B752');
   assert.strictEqual(q(w, '#msgpanel').hidden, true, 'one panel at a time');
-  assert.deepStrictEqual(all(q(w, '#msgcontrols')).filter(e => e.className === 'copy').map(b => b.title), ['Copy the registration', 'Copy the address']);
-  assert.ok(rowsOf(w, '#list')[0].children.some(c => c.children.some(x => x.title === 'Double-click to copy')), 'the address copies with a double click');
+  assert.deepStrictEqual(all(q(w, '#msgcontrols')).filter(e => e.className === 'copy'), [], 'no copy buttons over the messages');
+  const row0 = all(rowsOf(w, '#list')[0]);
+  assert.deepStrictEqual(row0.filter(e => e.className === 'copy').map(b => b.title), ['Copy the registration'], 'the row has the button for the registration only');
+  assert.deepStrictEqual(row0.filter(e => e.title === 'Double-click to copy').map(e => e.textContent), ['N621DN', 'DL2915', 'A81A4C'], 'the registration, flight and address copy with a double click');
   q(w, '#notesclose').onclick();
   assert.strictEqual(q(w, '#notespanel').hidden, true);
 
