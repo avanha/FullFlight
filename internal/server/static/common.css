@@ -1,0 +1,90 @@
+/* What the pages share. The pages besides the map have <body class="page">: a header bar with the way to the other pages, tables that sort, and
+   the same buttons and notes; the map page has its own layout and takes the widgets below (copy buttons, folding sections, the message panel). */
+
+/* ---- the pages besides the map ---- */
+body.page { margin: 0; font: 14px system-ui, sans-serif; color: #222; }
+.page header { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: center; padding: 10px 16px; border-bottom: 1px solid #ccc; background: #f4f6fa; }
+.page header h2 { margin: 0; font-size: 18px; }
+.page a { color: #1d4ed8; text-decoration: none; }
+.page header .right { margin-left: auto; color: #555; }
+.page .meta { color: #555; font-size: 12px; }
+#pagenav { display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: center; font-size: 13px; }
+#pagenav b { color: #222; }
+.page #err { color: #b00; font-size: 13px; }
+.page #err:empty { display: none; }
+.page .empty, .page #empty { color: #777; padding: 16px 8px; }
+.page main { padding: 8px 16px 24px; }
+.page main.narrow { max-width: 1100px; }   /* the pages that read as a column of text and tables */
+.page table { border-collapse: collapse; width: 100%; }
+.page th { text-align: left; font-size: 12px; color: #555; padding: 6px 8px; border-bottom: 2px solid #ccc; white-space: nowrap; }
+.page th.sortable { cursor: pointer; user-select: none; }
+.page th.sortable:hover, .page th.on { color: #000; }
+.page th.on::after { content: " \25BC"; font-size: 9px; } .page th.on.up::after { content: " \25B2"; }
+.page th.num, .page td.num { text-align: right; }
+.page td { padding: 6px 8px; border-bottom: 1px solid #eee; vertical-align: top; }
+.page td small { display: block; color: #777; }
+.page td.hex, .page td.day { font-family: ui-monospace, monospace; }
+.page tr.sel td, .page tr.open td { background: #fffbe6; }
+.page button { font: inherit; font-size: 12px; padding: 1px 8px; cursor: pointer; }
+.page .chip { display: inline-block; padding: 0 7px; border-radius: 9px; font-size: 11px; color: #fff; background: #8a8f98; white-space: nowrap; }
+.page .warn { color: #b45309; }
+
+/* ---- widgets on every page ---- */
+button.copy { border: none; background: none; cursor: pointer; padding: 0 3px; font-size: 11px; vertical-align: baseline; }
+button.copy:hover { background: #e8eefc; border-radius: 3px; }
+.toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: #222; color: #fff; padding: 6px 14px; border-radius: 4px; font-size: 13px; z-index: 5000; pointer-events: none; }
+button.typebtn { border: none; background: none; cursor: pointer; padding: 0 0 0 4px; font: inherit; opacity: .35; }
+button.typebtn:hover, td.type:hover button.typebtn { opacity: 1; }
+.notebtn { border: none; background: none; cursor: pointer; font-size: 12px; padding: 0 4px; }
+.notebtn.empty { opacity: .35; }
+.notebtn:hover { opacity: 1; }
+.notebtn[hidden] { display: none; }
+
+/* Folding sections of a side column: a heading button that folds the body away, the open ones sharing the height */
+.acc { display: flex; flex-direction: column; min-height: 0; border-top: 1px solid #d5dbe6; }
+.acc.open { flex: 1 1 0; }
+.acchead { display: flex; align-items: center; gap: 6px; width: 100%; margin: 0; padding: 6px 4px; border: none; background: #f1f4f9; cursor: pointer;
+           font: 600 13px system-ui, sans-serif; text-align: left; color: #1d3557; flex: none; }
+.acchead:hover { background: #e6ebf4; }
+.acchead .chev { width: 1em; display: inline-block; }
+.acchead .count, .acchead .accsel { font-weight: normal; color: #666; }
+.accbody { overflow: auto; min-height: 0; flex: 1 1 auto; padding: 6px 4px 8px; }
+.acccontrols { flex: none; padding: 4px 4px 0; }
+.acc:not(.open) .accbody, .acc:not(.open) .acccontrols { display: none; }
+
+/* The message details panel (see mountMessagePanel in msgmap.js) */
+#msgpanel { position: fixed; top: 0; right: 0; bottom: 0; width: 360px; max-width: 100vw; z-index: 2000; display: flex; flex-direction: column; background: #fff;
+            border-left: 1px solid #aaa; box-shadow: -2px 0 8px rgba(0,0,0,.25); font: 14px system-ui, sans-serif; }
+#msgpanel[hidden] { display: none; }
+#msgpanel .nphead { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; border-bottom: 1px solid #ddd; background: #f4f6fa; }
+#msgpanel #mpclose { border: none; background: none; font-size: 16px; cursor: pointer; }
+#mpbody { padding: 4px 12px 12px; overflow: auto; flex: 1; }
+#mpbody h4 { margin: 14px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: #678; }
+#mpbody dl { display: grid; grid-template-columns: 7.5em 1fr; gap: 3px 10px; margin: 0; font-size: 13px; }
+#mpbody .mpbox { padding: 6px 8px; background: #f4f6fa; border-left: 3px solid #0a58ca; border-radius: 0 3px 3px 0; }
+#mpbody dt { color: #678; }
+#mpbody dd { margin: 0; overflow-wrap: anywhere; }
+#mpbody .mpkind { margin-left: 8px; padding: 1px 6px; background: #e8ebf1; border-radius: 3px; font-size: 10px; letter-spacing: 0; text-transform: none; color: #567; }
+#mpbody pre { margin: 0; font: 12px ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 40vh; overflow: auto; }
+#mpbody .mpplain pre { padding: 6px 8px; background: #f6f7f9; border: 1px solid #e1e4ea; border-radius: 3px; }   /* text with no fields in it: no bar */
+#mpbody .mpdec { font-size: 13px; overflow-wrap: anywhere; }
+#mpbody .mpdec + pre { margin-top: 6px; }
+#mpbody .mphead { display: flex; align-items: center; min-height: 24px; }
+/* a fixed box, so the check mark that replaces the icon after a copy does not move anything */
+#mpbody .mphead button.copy { box-sizing: border-box; flex: none; width: 26px; height: 22px; padding: 0; margin-left: auto; text-align: center; line-height: 20px; font-size: 13px; text-transform: none; }
+#mpbody .mpnote { margin-top: 12px; font-size: 11px; color: #789; }
+
+/* The list of a flight's messages, on the map page and the Heard page: a row for each, the (i) in its corner opening the panel above */
+  #msgs .msg { padding: 5px 4px; border-bottom: 1px solid #eee; cursor: pointer; font-size: 12px; }
+  #msgs .msg { position: relative; padding-right: 22px; }
+  #msgs .msg .mpbtn { position: absolute; top: 3px; right: 2px; padding: 0 4px; border: none; background: none; color: #678; font-size: 14px; line-height: 1.2; cursor: pointer; }
+  #msgs .msg .mpbtn:hover { color: #0a58ca; }
+  #msgs .msg time { color: #666; font-family: ui-monospace, monospace; margin-right: 6px; }
+  #msgs time.rt { border-bottom: 1px dotted #888; cursor: help; }
+  #msgs .kind { background: #eef; border-radius: 3px; padding: 0 4px; margin-right: 4px; font-size: 11px; }
+  #msgs .warn { color: #b60; cursor: help; margin-left: 4px; }
+  #msgs pre { white-space: pre-wrap; word-break: break-all; background: #f6f6f6; padding: 6px; margin: 4px 0 0; font-size: 11px; }
+  #msgs .empty { color: #888; padding: 4px; }
+  #msgs .msg { overflow-wrap: anywhere; }
+  #msgs .msg.sel { background: #fff3bf; }
+  #msgs .msg.hasloc { border-left: 3px solid #d60; }

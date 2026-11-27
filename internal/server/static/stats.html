@@ -4,23 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Stats</title>
+<link rel="stylesheet" href="common.css">
 <style>
-  body { margin: 0; font: 14px system-ui, sans-serif; color: #222; }
-  header { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: center; padding: 10px 16px; border-bottom: 1px solid #ccc; background: #f4f6fa; }
-  header h2 { margin: 0; font-size: 18px; }
-  header a { color: #1d4ed8; text-decoration: none; }
-  #updated { color: #555; font-size: 12px; margin-left: auto; }
-  #err { color: #b00; padding: 8px 16px; font-size: 13px; }
-  #err:empty { display: none; }
-  main { padding: 8px 16px 24px; max-width: 1100px; }
+  table { width: auto; }
   section { margin-top: 18px; }
   h3 { margin: 0 0 6px; font-size: 15px; }
   h3 small { font-weight: normal; color: #666; margin-left: 8px; }
-  table { border-collapse: collapse; }
-  th { text-align: left; font-size: 12px; color: #555; padding: 4px 12px 4px 0; border-bottom: 2px solid #ccc; white-space: nowrap; }
-  th.num, td.num { text-align: right; }
-  td { padding: 4px 12px 4px 0; border-bottom: 1px solid #eee; vertical-align: top; }
-  td small { display: block; color: #777; }
   .tiles { display: flex; flex-wrap: wrap; gap: 10px; }
   .tile { border: 1px solid #ddd; border-radius: 6px; padding: 8px 14px; min-width: 120px; background: #fafbfc; }
   .tile b { display: block; font-size: 20px; }
@@ -32,14 +21,14 @@
   .none { color: #777; }
 </style>
 </head>
-<body>
+<body class="page">
 <header>
-  <a href="/">&larr; Map</a>
+  <nav id="pagenav"></nav>
   <h2>Stats</h2>
-  <span id="updated"></span>
+  <span id="updated" class="right meta"></span>
 </header>
 <div id="err"></div>
-<main>
+<main class="narrow">
   <section><div class="tiles" id="tiles"></div></section>
   <section><h3>Requests to other services <small>counted since this was first installed; days are UTC</small></h3>
     <div id="holds"></div>
@@ -62,35 +51,16 @@
     <div><h3>Disk</h3><table><thead id="diskheads"></thead><tbody id="diskrows"></tbody></table></div>
   </div></section>
 </main>
+<script src="common.js"></script>
 <script>
 // ---- the stats page: what we hold, what we have asked other services for, and how big things are ----
-const $ = s => document.querySelector(s);
-async function api(path) {
-  const r = await fetch(path);
-  const j = await r.json();
-  if (!r.ok) throw new Error(j.error || r.statusText);
-  return j;
-}
-const num = n => Number(n || 0).toLocaleString('en-US');
-function bytes(n) {
-  if (n < 1024) return `${n} B`;
-  const u = ['KiB', 'MiB', 'GiB', 'TiB'];
-  let v = n / 1024, i = 0;
-  while (v >= 1024 && i < u.length - 1) { v /= 1024; i++; }
-  return `${v.toFixed(v < 10 ? 1 : 0)} ${u[i]}`;
-}
+mountNav();
 function span(s) {   // 2d 3h, 5h 12m, 4m
   const m = Math.max(0, Math.floor(s / 60)), d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60);
   return d ? `${d}d ${h}h` : h ? `${h}h ${m % 60}m` : `${m}m`;
 }
 const clock = t => new Date(t).toISOString().slice(11, 16) + 'Z';
 const pct = (n, of) => (of ? `${Math.round(100 * n / of)}%` : '—');
-function el(tag, cls, text) {
-  const e = document.createElement(tag);
-  if (cls) e.className = cls;
-  if (text != null) e.textContent = text;
-  return e;
-}
 function row(cells, numFrom = 1) {   // cells are text, or [text, small]; columns from numFrom on are numbers
   const tr = el('tr');
   cells.forEach((c, i) => {
@@ -173,7 +143,7 @@ async function load() {
   }
 }
 load();
-if (typeof setInterval !== 'undefined') timer = setInterval(load, 30000);   // the counters move while it is open
+if (typeof setInterval !== 'undefined') timer = every(30000, load);   // the counters move while it is open
 </script>
 </body>
 </html>

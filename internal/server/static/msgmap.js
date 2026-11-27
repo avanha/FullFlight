@@ -1,7 +1,7 @@
 // What the map pages draw for a datalink message, so that the map page (index.html) and the Heard page (heard.html) show the same message the
 // same way: the colour of each kind of report, its dot and hover, the wind barb a report with wind carries, the diamond for a D-ATIS, METAR or TAF
 // request, and the fixes a report named. Plain functions on the page, loaded before its own script. Everything that comes off the radio is put in
-// as text, never as HTML.
+// as text, never as HTML. It uses what common.js has (tip, fmt, ago, num ...), which is loaded before it.
 
 // One layer per position source, so each track can be switched on and off from the legend.
 // gapMin: a silence longer than this ends a track rather than being bridged by a straight line.
@@ -25,18 +25,6 @@ const SOURCES = {
 // view dashes the stubs to match that source's line.)
 const cssDash = d => !d ? 'solid' : d.split(' ')[0] <= 2 && d.split(' ').length === 2 ? 'dotted' : 'dashed';
 const legendGlyph = (src, hollow) => `<span class="lg" style="color:${src.color};--w:${src.weight}px;--dash:${cssDash(src.dash)}"><i class="st"></i><i class="dot${hollow ? ' hollow' : ''}"></i><i class="st"></i></span>`;
-
-const fmt = t => new Date(t).toISOString().slice(0, 16).replace('T', ' ') + 'Z';
-const fmtTime = t => new Date(t).toISOString().slice(11, 19) + 'Z';
-function ago(t) {
-  const s = Math.max(0, Math.round((Date.now() - new Date(t)) / 1000));
-  if (s < 90) return s + 's ago';
-  if (s < 7200) return Math.round(s / 60) + 'm ago';
-  if (s < 48 * 3600) return (s / 3600).toFixed(1).replace(/\.0$/, '') + 'h ago';
-  return Math.round(s / 86400) + 'd ago';
-}
-// A time with how long ago it was, for a hover: "2026-10-30 18:48Z · 31m ago".
-const fmtAgo = t => `${fmt(t)} · ${ago(t)}`;
 
 // Tooltip content as DOM nodes: message text comes off the radio and must never be parsed as HTML.
 // A REP081 summary already carries the weather ("REP081 VHHH\u2192YSSY 12.345N 150.000E FL380, OAT -52.0\u00b0C, wind
@@ -82,13 +70,6 @@ function windBarbSvg(fromDeg, kt, color, opacity = 1) {
 
 const motionLine = m => [m.gs != null ? `${Math.round(m.gs)} kt` : '', m.trk != null ? `track ${Math.round(m.trk)}°` : ''].filter(Boolean).join(' · ');
 
-function tip(...lines) {
-  const d = document.createElement('div');
-  d.append(...lines.filter(Boolean).map(l => { const r = document.createElement('div'); r.textContent = l; return r; }));
-  return d;
-}
-
-const num = v => Math.round(v).toLocaleString('en-US');
 
 function wptIcon(exact) {
   return L.divIcon({className: 'wpt-wrap', iconSize: [14, 14], iconAnchor: [7, 7], html: `<div class="wpt${exact ? '' : ' est'}"></div>`});
@@ -137,4 +118,137 @@ function atisDot(m, at, est) {
 function waypointMarker(m, wp, at) {
   return L.marker(at, {icon: wptIcon(wp.exact), zIndexOffset: 500})
     .bindTooltip(tip(`${wp.name} \u2014 ${(ROLE_TEXT[wp.role] || (() => wp.role))(wp)}`, wp.exact ? wp.how : '\u26a0 ' + wp.how, `${m.kind} report of ${fmtAgo(m.pos_t || m.t)}`));
+}
+
+// ---- the message details panel ---------------------------------------------------------------------------
+// An icon on a message opens a side panel with how it reached us: the station (and where it is, from airframes.io's list, the same one the Stations
+// page uses), the link, the frequency and the message and block numbers, then what we made of it and the raw text, each with a button to copy it.
+// The page has the panel's markup (#msgpanel with #mptitle, #mpbody and #mpclose; the style is in common.css). Everything comes off the radio or the
+// network, so it is put in as text, never as HTML. Returns {open(m), close(), isOpen()}: open again with another message to show that one.
+const VERDICTS = {prompt: 'delivers promptly', sometimes: 'sometimes delivers late', late: 'often delivers late', unknown: 'too few timed messages to say how late'};
+function mpSection(title, rows) {
+  const h = document.createElement('h4');
+  h.textContent = title;
+  const dl = document.createElement('dl');
+  dl.className = 'mpbox';   // each group reads as one block
+  for (const [k, v] of rows.filter(r => r[1] != null && r[1] !== '')) {
+    const dt = document.createElement('dt'), dd = document.createElement('dd');
+    dt.textContent = k;
+    if (v && v.href) {   // a link to another page: the Stations page selects the station named in the address
+      const a = document.createElement('a');
+      a.textContent = v.text; a.href = v.href; a.target = '_blank'; a.rel = 'noopener';
+      dd.append(a);
+    } else dd.textContent = v;
+    dl.append(dt, dd);
+  }
+  return [h, dl];
+}
+
+function mpSection(title, rows) {
+  const h = el('h4', '', title), dl = el('dl', 'mpbox');   // each group reads as one block
+  for (const [k, v] of rows.filter(r => r[1] != null && r[1] !== '')) {
+    const dt = el('dt', '', k), dd = el('dd');
+    if (v && v.href) {   // a link to another page: the Stations page selects the station named in the address
+      const a = el('a', '', v.text);
+      a.href = v.href; a.target = '_blank'; a.rel = 'noopener';
+      dd.append(a);
+    } else dd.textContent = v;
+    dl.append(dt, dd);
+  }
+  return [h, dl];
+}
+
+function mountMessagePanel() {
+  let current = null, stations = {at: 0, by: new Map()};
+  async function stationFor(ident) {
+    if (!ident) return null;
+    if (Date.now() - stations.at > 5 * 60000) {   // the list changes slowly: asked for at most every five minutes
+      try {
+        const d = await api('/api/stations');
+        stations = {at: Date.now(), by: new Map((d.stations || []).map(x => [x.ident, x]))};
+      } catch (e) { stations = {at: Date.now() - 4 * 60000, by: stations.by}; }   // not again for a minute
+    }
+    return stations.by.get(ident) || null;
+  }
+  async function open(m) {
+    current = m.id;
+    const notes = $('#notespanel');
+    if (notes) notes.hidden = true;   // (the notes panel is on the same side, and one at a time)
+    $('#mptitle').textContent = `Message \u00b7 ${(m.kind || '').replace('_', ' ')}${m.label ? ' \u00b7 label ' + m.label : ''}`;
+    $('#msgpanel').hidden = false;
+    const rt = reportTime(m);
+    const station = await stationFor(m.station);
+    if (current !== m.id) return;   // another message was opened while the list was fetched
+    const place = station && station.known ? [station.lat != null ? `${latlonText(station.lat, station.lon)}${station.fuzzed ? ' (approximate)' : ''}` : '',
+      station.nearest_airport ? `near ${station.nearest_airport}` : '', station.country].filter(Boolean).join(', ') : '';
+    const reception = [
+      ['Received', `${fmt(m.t)} (${ago(m.t)})`],
+      rt !== m.t ? ['Report time', `${fmt(rt)}${m.time_note ? ' \u2014 ' + m.time_note : ''}`] : null,
+      ['Link', m.source],
+      ['Frequency', m.freq != null ? `${m.freq.toFixed(3)} MHz` : ''],
+      ['Signal', m.level != null ? `${m.level} dB` : ''],
+      ['Heard', m.rx_count > 1 ? `${m.rx_count} times (stored once)` : m.rx_count === 1 ? 'once' : ''],
+    ].filter(Boolean);
+    const stationRows = [
+      ['Name', m.station ? {text: m.station, href: '/stations.html#' + encodeURIComponent(m.station)} : 'not recorded'],
+      ['Location', place || (m.station ? (stations.by.size ? 'not in airframes.io\'s list' : 'unknown: the list of stations has not been fetched (the Stations page does that)') : '')],
+      ['Receiver', station && station.known ? [station.application, station.source_type].filter(Boolean).join(', ') : ''],
+      ['Timeliness', station && VERDICTS[station.verdict] ? VERDICTS[station.verdict] + (station.verdict === 'late' || station.verdict === 'sometimes' ? ` (median ${dur(station.median_s)} after the aircraft's own time)` : '') : ''],
+    ];
+    const ident = [
+      ['Direction', m.dir === 'up' ? 'to the aircraft' : m.dir === 'down' ? 'from the aircraft' : m.dir],
+      ['Label', m.label], ['Message number', m.msg_num], ['Block', m.block_id],
+      ['Flight', [m.flight, m.callsign].filter(Boolean).join(' \u00b7 ')], ['Aircraft', m.tail],
+      ['Position', m.lat != null ? `${latlonText(m.lat, m.lon)}${m.alt_ft != null ? ', ' + num(m.alt_ft) + ' ft' : ''}` : ''],
+    ];
+    const decHead = document.createElement('h4'), kind = document.createElement('span'), decBox = document.createElement('div'), dec = document.createElement('div');
+    decHead.textContent = 'Decoded';
+    kind.className = 'mpkind';   // the kind, as the list shows it in grey
+    kind.textContent = (m.kind || '').replace('_', ' ');
+    decHead.className = 'mphead';
+    decHead.append(kind, copyButton([m.summary, m.detail && m.detail !== m.summary ? m.detail : ''].filter(Boolean).join('\n'), 'the decoded text'));
+    decBox.className = 'mpplain';
+    dec.className = 'mpdec';
+    dec.textContent = m.summary;
+    decBox.append(dec);
+    if (m.detail && m.detail !== m.summary) {   // the longer text the row shows when it is opened
+      const more = document.createElement('pre');
+      more.textContent = m.detail;
+      decBox.append(more);
+    }
+    const rawHead = document.createElement('h4'), rawBox = document.createElement('div'), raw = document.createElement('pre');
+    rawHead.className = 'mphead';   // the copy icon sits at the right of the heading
+    rawHead.textContent = 'Raw text';
+    rawHead.append(copyButton(m.raw, 'the raw text'));
+    rawBox.className = 'mpplain';
+    raw.textContent = m.raw;
+    rawBox.append(raw);
+    const note = document.createElement('div');
+    note.className = 'mpnote';
+    note.textContent = 'Station details are airframes.io\'s; the Stations page has them for every station.';
+    $('#mpbody').replaceChildren(...mpSection('Reception', reception), ...mpSection('Station', stationRows), ...mpSection('Message', ident), decHead, decBox, rawHead, rawBox, note);
+  }
+  const close = () => { current = null; $('#msgpanel').hidden = true; };
+  $('#mpclose').onclick = close;
+  if (document.addEventListener) document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#msgpanel').hidden) close(); });
+  return {open, close, isOpen: () => !$('#msgpanel').hidden};
+}
+
+// ---- the aeroplane ------------------------------------------------------------------------------------------------
+// The silhouette the maps draw an aircraft as, turned to its track: the markup for an icon of any size, colour and clarity.
+const PLANE_PATH = 'M21 16v-2l-8-5V3.5c0-.83-.67-1.5-1.5-1.5S10 2.67 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z';
+function planeSvg(track, {fill = '#c00', opacity = 1, size = 30, stroke = '#fff'} = {}) {
+  const deg = Number.isFinite(Number(track)) ? Number(track) : 0;
+  return `<svg viewBox="0 0 24 24" width="${size}" height="${size}" style="transform: rotate(${deg}deg); opacity: ${Number(opacity)}">` +
+    `<path d="${PLANE_PATH}" fill="${fill}" stroke="${stroke}" stroke-width="1.2" stroke-linejoin="round"/></svg>`;
+}
+
+// ---- the map under everything ----------------------------------------------------------------------------------------
+// OpenStreetMap's tiles, from this server (which keeps them, if it is set to), to the zoom the map page goes to, on every map; and a hover that
+// sits a little way from its point instead of touching it, so the point and the track around it stay in view.
+function baseMap(id, options) {
+  const map = L.map(id, options);
+  L.tileLayer('/tiles/osm/{z}/{x}/{y}.png', {maxZoom: 18, attribution: '&copy; OpenStreetMap'}).addTo(map);
+  if (L.Tooltip && L.Tooltip.mergeOptions) L.Tooltip.mergeOptions({offset: [16, 0]});
+  return map;
 }

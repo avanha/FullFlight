@@ -797,9 +797,11 @@ window, oldest first (the chosen aircraft's is thicker). An impossible position 
 the aircraft is now: blue for an ADS-B position, orange for one from a message. The window decides which aircraft are listed, not how much of one's track: every dot has its line, however old (up to the half hour held; a position is held as long as the message that gave it, which is listed by when it arrived, so a report that was a long time in coming, such as an ACMF report made at 20:16 and delivered at 20:28, is not dropped for being old).
 Not drawn here, as it needs a flight to be worked out: the projection ahead and the flight plan.
 
+**Like the other pages.** The page is made of what the others use: the "← Map" link in its corner (every page has it; the map page's menu lists the pages), the aircraft rows with the **notes** button (the notes panel of the map page and the Airframes page, closed by Esc as the message panel is), the type with its star where you entered it by hand, the address that copies with a double click, and the ⚠ where the address cannot be the registration's; the Watch button of the Airframes page; the folding sections and the message list of the map page; and the map, with the same tiles, zoom and hovers. Change any of them in one place and it changes in all (see `AGENTS.md`).
+
 **The messages of one aircraft.** Click it on the map or in the list (click it again to let go of it; choosing one on the map scrolls its entry into view in the list): the messages it sent are listed under the
 airframes, newest first (time, label, our summary; click one for the raw text and its position, and a message with one is marked and ringed on the map). **ⓘ** on a message
-opens the panel the map page has, on the right, with how it was received: the station and where it is, the link, frequency, signal level and
+opens the panel the map page has (the same code), on the right, with how it was received, with a button to copy the decoded and the raw text: the station and where it is, the link, frequency, signal level and
 the message and block numbers, the decoded and raw text. It follows the message you choose until it is closed (Esc or ✕). Above the messages are
 **Watch** (to follow the aircraft on the map page) and **Every station's** messages (last 24h), which asks airframes.io for what every station heard from it, up to a page of them (one request).
 

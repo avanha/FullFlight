@@ -2,7 +2,8 @@
 // the stations API. Run: node scripts/uitest-stations.js
 const fs = require('fs'), vm = require('vm'), assert = require('assert'), path = require('path');
 const html = fs.readFileSync(path.join(__dirname, '../internal/server/static/stations.html'), 'utf8');
-const src = html.match(/<script>\n(\/\/ ---- the stations page[\s\S]*?)<\/script>/)[1];
+const common = ['common.js', 'msgmap.js'].map(f => fs.readFileSync(path.join(__dirname, '../internal/server/static', f), 'utf8')).join('\n');   // loaded before the page's script, as the page does
+const src = common + '\n' + html.match(/<script>\n(\/\/ ---- the stations page[\s\S]*?)<\/script>/)[1];
 
 class El {
   constructor(tag) { this.tag = tag; this.children = []; this.textContent = ''; this.className = ''; this.hidden = false; this.disabled = false; this.value = ''; this.checked = false; this.title = ''; this.style = {}; this.attrs = {}; }

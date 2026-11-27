@@ -2454,6 +2454,8 @@ func TestTheHeardPageListsWhatTheStationHeard(t *testing.T) {
 	ts := httptest.NewServer(srv.Handler())
 	defer ts.Close()
 	st.RecordAirframe(store.Airframe{Hex: "A81A4C", Tail: "N621DN", Type: "B752", Source: "adsb.lol", LastSeen: clock})
+	st.AddNote("A81A4C", "bring a camera", clock)
+	st.SetManualType("A81A4C", "B753", clock)
 	e, _ := watchlist.Parse("hex:A81A4C", clock, time.Time{})
 	st.AddWatch(e)
 
@@ -2474,6 +2476,8 @@ func TestTheHeardPageListsWhatTheStationHeard(t *testing.T) {
 			Hex, Tail, Type, Country string
 			Mismatch                 string `json:"hex_mismatch"`
 			Watched                  bool
+			TypeManual               bool `json:"type_manual"`
+			Notes                    int
 			Pos                      *struct {
 				Lat    float64
 				Source string
@@ -2499,7 +2503,7 @@ func TestTheHeardPageListsWhatTheStationHeard(t *testing.T) {
 		t.Errorf("%+v", out)
 	}
 	a, b := out.Aircraft[0], out.Aircraft[1]
-	if a.Hex != "A81A4C" || a.Type != "B752" || a.Country != "United States" || !a.Watched || a.Pos == nil || a.Pos.Source != "adsb.lol" {
+	if a.Hex != "A81A4C" || a.Type != "B753" || !a.TypeManual || a.Notes != 1 || a.Country != "United States" || !a.Watched || a.Pos == nil || a.Pos.Source != "adsb.lol" {
 		t.Errorf("first: %+v", a)
 	}
 	if a.MsgPos == nil || a.MsgPos.Lon != -105.5 || len(a.Trail) != 2 || a.Trail[0].Source != "message" || a.Trail[1].Source != "adsb.lol" {

@@ -2,18 +2,42 @@ const fs = require('fs'), vm = require('vm'), assert = require('assert');
 // Drives the real page script in internal/server/static/index.html against a fake DOM and a
 // recording fake Leaflet. Run with: node scripts/uitest.js
 const html = fs.readFileSync(require('path').join(__dirname, '../internal/server/static/index.html'), 'utf8');
-const msgmap = fs.readFileSync(require('path').join(__dirname, '../internal/server/static/msgmap.js'), 'utf8');   // loaded before the page's script, as the page does
-const src = msgmap + '\n' + html.match(/<script>\n(const map[\s\S]*?)<\/script>/)[1];
+const common = fs.readFileSync(require('path').join(__dirname, '../internal/server/static/common.js'), 'utf8') + '\n' + fs.readFileSync(require('path').join(__dirname, '../internal/server/static/msgmap.js'), 'utf8');   // common.js and msgmap.js are loaded before the page's script   // loaded before the page's script, as the page does
+const notesSrc = fs.readFileSync(require('path').join(__dirname, '../internal/server/static/notes.js'), 'utf8');   // only what follows mountNotes, which the page gets as a stand-in below
+const src = common + '\n' + notesSrc.slice(notesSrc.indexOf('// The side panel (#notespanel')) + '\n' + html.match(/<script>\n(const map[\s\S]*?)<\/script>/)[1];
 
 // Two elements with one id make $('#id') find the first, and whatever draws into the second draws into the wrong place
 // (a route-suggestion list once took over the airport list this way). Every page must have each id once, and every
 // list="..." must name an id that exists.
-for (const page of ['index.html', 'airframes.html', 'backfill.html', 'stations.html', 'explain.html']) {
+for (const page of ['index.html', 'airframes.html', 'backfill.html', 'stations.html', 'explain.html', 'heard.html', 'stats.html']) {
   const text = fs.readFileSync(require('path').join(__dirname, '../internal/server/static', page), 'utf8');
   const ids = [...text.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]);
   const dup = ids.filter((id, i) => ids.indexOf(id) !== i);
   assert.deepStrictEqual(dup, [], `${page}: duplicate ids ${dup}`);
   for (const m of text.matchAll(/\blist="([^"]+)"/g)) assert.ok(ids.includes(m[1]), `${page}: list="${m[1]}" names no element`);
+}
+
+// The pages are to read and look the same, so what they share is written once (common.js, common.css; msgmap.js for what a map draws) and
+// a page that writes it again, or leaves out what the others have, fails here. Each page besides the map has the header with the way to the others.
+{
+  const staticDir = require('path').join(__dirname, '../internal/server/static');
+  const pages = ['airframes', 'heard', 'stations', 'stats', 'backfill', 'explain'];
+  const ids = [...fs.readFileSync(require('path').join(staticDir, 'common.js'), 'utf8').matchAll(/\{id: '([a-z]+)', href: '\/([a-z]+)\.html'/g)].map(m => m[1]);
+  for (const name of pages) {
+    const text = fs.readFileSync(require('path').join(staticDir, name + '.html'), 'utf8');
+    assert.ok(/<body class="page">/.test(text), `${name}: the shared page style`);
+    assert.ok(text.includes('<link rel="stylesheet" href="common.css">'), `${name}: common.css`);
+    assert.ok(/<script src="common\.js"><\/script>/.test(text) && text.indexOf('common.js') < text.indexOf('// ----'), `${name}: common.js before the page's script`);
+    assert.ok(text.includes('<nav id="pagenav"></nav>') && text.includes(`mountNav();`), `${name}: the way back to the map`);
+    if (name !== 'explain') assert.ok(ids.includes(name), `${name} is in the list of pages`);   // (the explain page is reached from a flight, not the menu)
+    for (const own of [/^const \$ = /m, /^const el = /m, /^function el\(/m, /^async function api\(/m, /^function ago\(/m, /^const fmt = /m, /^function copyText/m, /^const latlonText/m])
+      assert.ok(!own.test(text.slice(text.indexOf('// ----'))), `${name}: writes ${own} again: it is in common.js`);
+  }
+  assert.deepStrictEqual(ids, ['airframes', 'heard', 'stations', 'stats', 'backfill'], 'the pages the menu lists');
+  for (const name of ['airframes', 'stations']) {   // the tables that sort have the same headings
+    const text = fs.readFileSync(require('path').join(staticDir, name + '.html'), 'utf8');
+    assert.ok(text.includes("sortHeads($('#heads')"), `${name}: sortHeads`);
+  }
 }
 
 // --- a just-enough DOM ---
@@ -1438,13 +1462,13 @@ highlightGroup = null;
     document.querySelector('#menu').hidden = true;   // as the page's HTML has it
     assert.strictEqual(byId['#menu'].hidden, true, 'the menu starts closed');
     byId['#menubtn'].onclick(); assert.strictEqual(byId['#menu'].hidden, false, 'the hamburger opens it');
-    assert.match(html, /<div id="menu"[^>]*><a id="menu-airframes" href="\/airframes\.html"/, 'Airframes is in the menu');
-    assert.match(html, /<a id="menu-stations" href="\/stations\.html"/, 'and so are the stations');
-    assert.match(html, /<a id="menu-stats" href="\/stats\.html"/, 'and the stats');
+    const menu = byId['#menu'].children;
+    assert.deepStrictEqual(menu.map(a => a.id), ['menu-airframes', 'menu-heard', 'menu-stations', 'menu-stats', 'menu-backfill'], 'the other pages are in the menu');
+    assert.deepStrictEqual(menu.map(a => a.href), ['/airframes.html', '/heard.html', '/stations.html', '/stats.html', '/backfill.html']);
+    assert.ok(menu.every(a => a.title && a.textContent), 'each says what it is');
     assert.ok(!/class="navlink"/.test(html), 'and no longer beside the title');
     assert.ok(vm.runInContext('selected', ctx), 'an aircraft is selected');
-    assert.match(html, /<a id="menu-backfill" href="\/backfill\.html" /, 'the backfill link is the plain page');
-    assert.strictEqual((byId['#menu-backfill'] || {}).href, undefined, 'and is not rewritten when an aircraft is selected: the screen opens on all aircraft');
+    assert.strictEqual(menu[4].href, '/backfill.html', 'the backfill link is the plain page, not rewritten when an aircraft is selected: the screen opens on all aircraft');
     byId['#menubtn'].onclick(); assert.strictEqual(byId['#menu'].hidden, true, 'and closes it');
     const prevSelected = vm.runInContext('selected', ctx);
     vm.runInContext(`selected = ${prevSelected}`, ctx);

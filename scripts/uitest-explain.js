@@ -2,7 +2,8 @@
 // Run: node scripts/uitest-explain.js
 const fs = require('fs'), vm = require('vm'), assert = require('assert'), path = require('path');
 const html = fs.readFileSync(path.join(__dirname, '../internal/server/static/explain.html'), 'utf8');
-const src = html.match(/<script>\n(\/\/ ---- the explain page[\s\S]*?)<\/script>/)[1];
+const common = fs.readFileSync(path.join(__dirname, '../internal/server/static/common.js'), 'utf8');   // loaded before the page's script, as the page does
+const src = common + '\n' + html.match(/<script>\n(\/\/ ---- the explain page[\s\S]*?)<\/script>/)[1];
 
 class El {
   constructor(tag) { this.tag = tag; this.children = []; this.textContent = ''; this.className = ''; this.hidden = false; this.value = '96'; this.open = false; }

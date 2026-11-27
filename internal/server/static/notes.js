@@ -104,3 +104,33 @@ function mountNotes(container, hex, opts = {}) {
   load();
   return {reload: load};
 }
+
+// The side panel (#notespanel, with #notestitle, #notesbody and #notesclose; the style is notes.css) showing the notes of one airframe a (its hex, and
+// its registration and type for the title). onChange(notes) is called after each change, onClose when it is closed. It and the message details panel
+// share the place, so one is closed when the other opens.
+let notesEsc = false;
+function showNotes(a, {onChange, onClose} = {}) {
+  const mp = $('#msgpanel');
+  if (mp) mp.hidden = true;
+  $('#notestitle').textContent = `Notes \u00b7 ${a.tail || a.hex}${a.type ? ' \u00b7 ' + a.type : ''}`;
+  $('#notespanel').hidden = false;
+  const close = () => { $('#notespanel').hidden = true; if (onClose) onClose(); };
+  $('#notesclose').onclick = close;
+  showNotes.close = close;   // Esc closes it, as it does the message panel
+  if (!notesEsc && document.addEventListener) {
+    notesEsc = true;
+    document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#notespanel').hidden && showNotes.close) showNotes.close(); });
+  }
+  mountNotes($('#notesbody'), a.hex, {onChange});
+}
+
+// The button that opens them, on a row of a list: the notes icon, with how many there are, faint when there are none (a click adds the first).
+// a.notes is the count and a.last_note the newest, if the row has them. fillNoteButton sets up a button the row already has.
+function fillNoteButton(b, a, open) {
+  b.className = 'notebtn' + (a.notes ? '' : ' empty');
+  b.textContent = a.notes ? `\u{1F4DD} ${a.notes}` : '\u{1F4DD}';
+  b.title = a.notes ? `${a.last_note ? a.last_note + '\n\n' : ''}(${a.notes} note${a.notes > 1 ? 's' : ''}: click to read, add or edit)` : 'Add a note about this airframe';
+  b.onclick = e => { if (e && e.stopPropagation) e.stopPropagation(); open(a); };
+  return b;
+}
+const noteButton = (a, open) => fillNoteButton(el('button'), a, open);

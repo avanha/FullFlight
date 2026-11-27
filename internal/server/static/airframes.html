@@ -4,49 +4,29 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Airframes</title>
+<link rel="stylesheet" href="common.css">
 <link rel="stylesheet" href="notes.css">
 <style>
-  body { margin: 0; font: 14px system-ui, sans-serif; color: #222; }
-  header { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 10px 16px; border-bottom: 1px solid #ccc; background: #f4f6fa; }
-  header h2 { margin: 0; font-size: 18px; }
-  header a { color: #1d4ed8; text-decoration: none; }
   header input[type=search] { padding: 5px 8px; min-width: 200px; }
-  #count { color: #555; margin-left: auto; }
-  main { padding: 0 16px 24px; overflow-x: auto; }
-  table { border-collapse: collapse; width: 100%; margin-top: 8px; }
-  th { text-align: left; font-size: 12px; color: #555; padding: 6px 8px; border-bottom: 2px solid #ccc; white-space: nowrap; }
-  th.sortable { cursor: pointer; user-select: none; }
-  th.sortable:hover { color: #000; }
-  th.on { color: #000; }
-  th.on::after { content: " \25BC"; font-size: 9px; } th.on.up::after { content: " \25B2"; }
-  td { padding: 7px 8px; border-bottom: 1px solid #eee; vertical-align: top; }
-  td.hex { font-family: ui-monospace, monospace; }
-  td.mismatch small.warn { color: #b45309; font-family: system-ui, sans-serif; }
-  td small { display: block; color: #777; }
+  main { overflow-x: auto; }
+  td.mismatch small.warn { font-family: system-ui, sans-serif; }
   .watching { color: #070; font-weight: 600; }
   .gone { color: #999; }
-  button.typebtn { border: none; background: none; cursor: pointer; padding: 0 0 0 4px; font: inherit; opacity: .35; }
-  button.typebtn:hover, td.type:hover button.typebtn { opacity: 1; }
-  button.watchbtn { font: inherit; font-size: 12px; padding: 1px 8px; cursor: pointer; }
-  #err { color: #b00; font-size: 13px; }
-  #err:empty { display: none; }
   td.notes { min-width: 220px; }
   button.notecell { border: none; background: none; cursor: pointer; text-align: left; padding: 0; font: inherit; }
   button.notecell.empty { opacity: .4; }
   button.notecell:hover { text-decoration: underline; }
   .preview { display: block; color: #444; font-style: italic; margin-top: 2px; max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #empty { color: #777; padding: 20px 8px; }
-  tr.open td { background: #fffbe6; }
 </style>
 </head>
-<body>
+<body class="page">
 <header>
-  <a href="/">&larr; Map</a>
+  <nav id="pagenav"></nav>
   <h2>Airframes</h2>
   <input id="q" type="search" placeholder="Search registration, hex, country, type, airline or note" autocomplete="off">
   <label><input id="onlynotes" type="checkbox"> only with notes</label>
   <span id="err"></span>
-  <span id="count"></span>
+  <span id="count" class="right"></span>
 </header>
 <main>
   <table>
@@ -60,24 +40,21 @@
   <div class="nphead"><b id="notestitle"></b><button id="notesclose" title="Close">&#10005;</button></div>
   <div id="notesbody"></div>
 </div>
+<script src="common.js"></script>
 <script src="notes.js"></script>
 <script>
 // ---- the airframes page ----------------------------------------------------------------
-const $ = s => document.querySelector(s);
-let all = [], openHex = null, sortKey = 'seen', sortDown = true;
-const fmt = t => new Date(t).toISOString().slice(0, 16).replace('T', ' ') + 'Z';
-function ago(t) {
-  const s = Math.max(0, Math.round((Date.now() - new Date(t)) / 1000));
-  if (s < 90) return s + 's ago';
-  if (s < 5400) return Math.round(s / 60) + 'm ago';
-  if (s < 48 * 3600) return (s / 3600).toFixed(1).replace(/\.0$/, '') + 'h ago';
-  return Math.round(s / 86400) + 'd ago';
-}
-const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+mountNav();
+let all = [], openHex = null;
+const sort = {key: 'seen', down: true};
 
 async function load() {
-  const r = await fetch('/api/airframes');
-  all = await r.json();
+  try {
+    all = await api('/api/airframes');
+    $('#err').textContent = '';
+  } catch (e) {
+    $('#err').textContent = e.message;   // what is held stays on the page
+  }
   render();
 }
 
@@ -85,22 +62,12 @@ async function load() {
 // column sorts the biggest first, on a text one a to z). An airframe with nothing known for it goes last, whichever way it sorts.
 const seenMs = a => (a.last_seen ? Date.parse(a.last_seen) : 0);
 const COLUMNS = [
-  ['tail', 'Registration', true, a => a.tail || ''], ['hex', 'Hex', true, a => a.hex], ['country', 'Country', true, a => a.country || ''],
-  ['type', 'Type', true, a => a.type || ''], ['operator', 'Operator', true, a => a.operator || ''], ['flight', 'Last flight', true, a => (a.last_flight && a.last_flight.flight) || ''],
-  ['seen', 'Last seen', true, seenMs, true], ['first', 'First seen', true, a => (a.first_seen ? Date.parse(a.first_seen) : 0), true], ['watch', '', false],
-  ['notes', 'Notes', true, a => a.notes, true],
+  {key: 'tail', label: 'Registration', get: a => a.tail || ''}, {key: 'hex', label: 'Hex', get: a => a.hex}, {key: 'country', label: 'Country', get: a => a.country || ''},
+  {key: 'type', label: 'Type', get: a => a.type || ''}, {key: 'operator', label: 'Operator', get: a => a.operator || ''},
+  {key: 'flight', label: 'Last flight', get: a => (a.last_flight && a.last_flight.flight) || ''},
+  {key: 'seen', label: 'Last seen', get: seenMs, down: true}, {key: 'first', label: 'First seen', get: a => (a.first_seen ? Date.parse(a.first_seen) : 0), down: true},
+  {key: 'watch', label: '', sortable: false}, {key: 'notes', label: 'Notes', get: a => a.notes, down: true},
 ];
-
-function drawHeads() {
-  $('#heads').replaceChildren(...COLUMNS.map(([key, label, sortable]) => {
-    const th = el('th', sortable ? 'sortable' + (key === sortKey ? ' on' + (sortDown ? '' : ' up') : '') : '', label);
-    if (sortable) th.onclick = () => {
-      if (sortKey === key) sortDown = !sortDown; else { sortKey = key; sortDown = !!COLUMNS.find(c => c[0] === key)[4]; }
-      render();
-    };
-    return th;
-  }));
-}
 
 // The airframes to show, after the search and the "only with notes" filter, in the chosen order.
 function visible() {
@@ -108,12 +75,12 @@ function visible() {
   const onlyNotes = $('#onlynotes').checked;
   const hay = a => [a.hex, a.tail, a.country, a.type, a.operator, a.operator_code, a.last_note, ...(a.tails || []).map(t => t.tail), ...(a.last_flight ? [a.last_flight.flight, a.last_flight.callsign, a.last_flight.from, a.last_flight.to] : [])].filter(Boolean).join(' ').toLowerCase();
   const list = all.filter(a => (!onlyNotes || a.notes > 0) && (!q || hay(a).includes(q)));
-  const get = COLUMNS.find(c => c[0] === sortKey)[3];
-  const empty = v => v === '' || v === 0 && sortKey !== 'notes';   // nothing known: last, whichever way it goes
+  const get = COLUMNS.find(c => c.key === sort.key).get;
+  const empty = v => v === '' || v === 0 && sort.key !== 'notes';   // nothing known: last, whichever way it goes
   return list.sort((a, b) => {
     const x = get(a), y = get(b);
     if (empty(x) !== empty(y)) return empty(x) ? 1 : -1;
-    return (x < y ? -1 : x > y ? 1 : 0) * (sortDown ? -1 : 1) || seenMs(b) - seenMs(a) || a.hex.localeCompare(b.hex);
+    return (x < y ? -1 : x > y ? 1 : 0) * (sort.down ? -1 : 1) || seenMs(b) - seenMs(a) || a.hex.localeCompare(b.hex);
   });
 }
 
@@ -132,31 +99,10 @@ function flightCell(a) {
   return td;
 }
 
-// Start a watch on the aircraft. It is a watch by registration where we know one, since that is what people read; the hex
-// goes along so nothing has to be looked up, and it is the watch's identity if the registration is one the watch list
-// would not accept. It appears on the map page.
-async function startWatch(a, b) {
-  b.disabled = true;
-  $('#err').textContent = '';
-  const post = input => fetch('/api/watches', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({input, hex: a.hex})});
-  try {
-    let r = a.tail ? await post('tail:' + a.tail) : null;
-    if (!r || !r.ok) r = await post('hex:' + a.hex);   // no registration, or one the watch list will not take
-    if (!r.ok) {
-      const j = await r.json().catch(() => ({}));
-      throw new Error(j.error || r.statusText);
-    }
-    await load();   // the row now says "watching"
-  } catch (e) {
-    $('#err').textContent = `Could not watch ${a.tail || a.hex}: ${e.message}`;
-    b.disabled = false;
-  }
-}
-
 // The aircraft type, with a pencil to enter it by hand: for an aircraft the feeds never typed (one heard only by datalink), or typed
 // wrongly. A star marks one entered by hand; an empty entry clears it, so the feeds' type shows again.
 function typeCell(a) {
-  const td = el('td', 'type', (a.type || '') + (a.type_manual ? '*' : ''));
+  const td = el('td', 'type', typeText(a));
   const b = el('button', 'typebtn', '\u270E');
   b.title = a.type_manual ? 'Entered by hand' + (a.feed_type ? ` (the feeds say ${a.feed_type})` : '') + ': click to change, or clear it' : a.type ? 'Enter a different type by hand' : 'No feed gave a type: enter it by hand, e.g. B748';
   b.onclick = async () => {
@@ -164,11 +110,7 @@ function typeCell(a) {
     if (v === null) return;
     $('#err').textContent = '';
     try {
-      const r = await fetch(`/api/airframes/${a.hex}/type`, {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({type: v})});
-      if (!r.ok) {
-        const j = await r.json().catch(() => ({}));
-        throw new Error(j.error || r.statusText);
-      }
+      await api(`/api/airframes/${a.hex}/type`, send('PUT', {type: v}));
       await load();
     } catch (e) {
       $('#err').textContent = `Could not set the type of ${a.tail || a.hex}: ${e.message}`;
@@ -207,11 +149,8 @@ function operatorCell(a) {
 // Pakistan's). Nothing is polled by such an address, and its messages are filed under it.
 function hexCell(a) {
   const td = el('td', 'hex', a.hex);
-  if (a.hex_mismatch) {
-    td.className += ' mismatch';
-    td.append(el('small', 'warn', '\u26A0 wrong address?'));
-    td.title = a.hex_mismatch;
-  }
+  const w = wrongAddress(a);
+  if (w) { td.className += ' mismatch'; td.append(w); td.title = a.hex_mismatch; }
   return td;
 }
 
@@ -228,18 +167,13 @@ function row(a) {
   }
   const first = el('td', '', a.first_seen ? fmt(a.first_seen).slice(0, 10) : '—');
   const watching = el('td', a.watched ? 'watching' : 'gone', a.watched ? 'watching' : '');
-  if (!a.watched) {
-    const b = el('button', 'watchbtn', 'Watch');
-    b.title = 'Start tracking this aircraft (by its registration, for the usual 36 hours)';
-    b.onclick = () => startWatch(a, b);
-    watching.append(b);
-  }
+  if (!a.watched) watching.append(watchButton(a, load));   // (the row then says "watching")
   tr.append(reg, hexCell(a), countryCell(a), typeCell(a), operatorCell(a), flightCell(a), seen, first, watching, noteCell(a));
   return tr;
 }
 
 function render() {
-  drawHeads();
+  sortHeads($('#heads'), COLUMNS, sort, render);
   const list = visible();
   $('#rows').replaceChildren(...list.map(row));
   const withNotes = all.filter(a => a.notes > 0).length;
@@ -251,17 +185,14 @@ function render() {
 
 function openNotes(a) {
   openHex = a.hex;
-  $('#notestitle').textContent = `Notes · ${a.tail || a.hex}${a.type ? ' · ' + a.type : ''}`;
-  $('#notespanel').hidden = false;
-  mountNotes($('#notesbody'), a.hex, {onChange: () => load()});   // counts and previews in the table follow
+  showNotes(a, {onChange: () => load(), onClose: () => { openHex = null; render(); }});   // counts and previews in the table follow
   render();
 }
 
-$('#notesclose').onclick = () => { $('#notespanel').hidden = true; openHex = null; render(); };
 $('#q').oninput = render;
 $('#onlynotes').onchange = render;
 load();
-setInterval(load, 30000);
+every(30000, load);
 </script>
 </body>
 </html>

@@ -5,80 +5,43 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Heard</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="stylesheet" href="common.css">
+<link rel="stylesheet" href="notes.css">
 <link rel="stylesheet" href="msgmap.css">
 <style>
   /* Laid out as the map page is: the airframes and, under them, the messages of the one chosen, in a column on the left; the map beside it. */
-  body { margin: 0; font: 14px system-ui, sans-serif; color: #222; display: grid; grid-template-columns: 340px 1fr; height: 100vh; }
+  body { display: grid; grid-template-columns: 340px 1fr; height: 100vh; }
   aside { padding: 12px 12px 0; overflow: hidden; border-right: 1px solid #ccc; display: flex; flex-direction: column; min-height: 0; }
-  aside h3 { margin: 0 0 6px; font-size: 16px; }
-  aside a { color: #1d4ed8; text-decoration: none; font-size: 12px; }
+  aside h3 { margin: 6px 0; font-size: 16px; }
   #controls { margin: 0 0 6px; color: #555; font-size: 12px; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
   #busy { color: #555; font-size: 12px; display: flex; align-items: center; gap: 6px; margin: 0 0 6px; }
   #busy[hidden] { display: none; }
   .spin { width: 10px; height: 10px; border: 2px solid #c7d0de; border-top-color: #1d3557; border-radius: 50%; animation: spin 0.9s linear infinite; flex: none; }
   @keyframes spin { to { transform: rotate(360deg); } }
-  #err { color: #b00; font-size: 13px; }
-  #err:empty { display: none; }
-  .acc { display: flex; flex-direction: column; min-height: 0; border-top: 1px solid #d5dbe6; }
-  .acc.open { flex: 1 1 0; }
-  .acchead { display: flex; align-items: center; gap: 6px; width: 100%; margin: 0; padding: 6px 4px; border: none; background: #f1f4f9; cursor: pointer;
-             font: 600 13px system-ui, sans-serif; text-align: left; color: #1d3557; flex: none; }
-  .acchead:hover { background: #e6ebf4; }
-  .acchead .chev { width: 1em; display: inline-block; }
-  .acchead .count { font-weight: normal; color: #666; }
-  .accbody { overflow: auto; min-height: 0; flex: 1 1 auto; padding: 6px 4px 8px; }
-  .acccontrols { flex: none; padding: 4px 4px 0; }
-  .acc:not(.open) .accbody, .acc:not(.open) .acccontrols { display: none; }
   #map { height: 100%; min-width: 0; }
   ul { list-style: none; padding: 0; margin: 0; }
   li { padding: 8px; border-bottom: 1px solid #eee; cursor: pointer; }
   li.sel { background: #eef4ff; }
   li small { color: #666; display: block; }
   li small.lastpos { color: #333; }
-  .chip { display: inline-block; padding: 0 7px; border-radius: 9px; font-size: 11px; color: #fff; background: #8a8f98; white-space: nowrap; }
+  li .rowtop { display: flex; align-items: baseline; gap: 4px; }
+  li .rowtop .notebtn { margin-left: auto; }
   .chip.adsb { background: #0a58ca; } .chip.message { background: #d9822b; }
-  .warn { color: #b45309; }
   .hint { color: #666; font-size: 12px; margin: 4px 0; }
-  .empty { color: #888; padding: 4px; }
-  button { font: inherit; font-size: 12px; padding: 1px 8px; cursor: pointer; margin-right: 6px; }
-  #msgs .msg { position: relative; padding: 5px 22px 5px 4px; border-bottom: 1px solid #eee; cursor: pointer; font-size: 12px; overflow-wrap: anywhere; }
-  #msgs .msg .mpbtn { position: absolute; top: 3px; right: 2px; padding: 0 4px; margin: 0; border: none; background: none; color: #678; font-size: 14px; line-height: 1.2; cursor: pointer; }
-  #msgs .msg .mpbtn:hover { color: #0a58ca; }
-  #msgs .msg time { color: #666; font-family: ui-monospace, monospace; margin-right: 6px; }
-  #msgs .kind { background: #eef; border-radius: 3px; padding: 0 4px; margin-right: 4px; font-size: 11px; }
-  #msgs pre { white-space: pre-wrap; word-break: break-all; background: #f6f6f6; padding: 6px; margin: 4px 0 0; font-size: 11px; }
-  #msgs .msg.sel { background: #fff3bf; }
-  #msgs .msg.hasloc { border-left: 3px solid #d60; }
-  #msgs .warn { cursor: help; margin-left: 4px; }
-  .plane { background: none; border: none; }
-  /* The message details panel, as on the map page */
-  #msgpanel { position: fixed; top: 0; right: 0; bottom: 0; width: 360px; max-width: 100vw; z-index: 2000; display: flex; flex-direction: column; background: #fff;
-              border-left: 1px solid #aaa; box-shadow: -2px 0 8px rgba(0,0,0,.25); font: 14px system-ui, sans-serif; }
-  #msgpanel[hidden] { display: none; }
-  #msgpanel .nphead { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; border-bottom: 1px solid #ddd; background: #f4f6fa; }
-  #msgpanel #mpclose { border: none; background: none; font-size: 16px; cursor: pointer; }
-  #mpbody { padding: 4px 12px 12px; overflow: auto; flex: 1; }
-  #mpbody h4 { margin: 14px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: #678; }
-  #mpbody dl { display: grid; grid-template-columns: 7.5em 1fr; gap: 3px 10px; margin: 0; font-size: 13px; }
-  #mpbody .mpbox { padding: 6px 8px; background: #f4f6fa; border-left: 3px solid #0a58ca; border-radius: 0 3px 3px 0; }
-  #mpbody dt { color: #678; }
-  #mpbody dd { margin: 0; overflow-wrap: anywhere; }
-  #mpbody pre { margin: 0; font: 12px ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 40vh; overflow: auto; padding: 6px 8px; background: #f6f7f9; border: 1px solid #e1e4ea; border-radius: 3px; }
-  #mpbody .mpdec { font-size: 13px; overflow-wrap: anywhere; margin-bottom: 6px; }
-  #mpbody .mpnote { margin-top: 12px; font-size: 11px; color: #789; }
+  #msgcontrols button { margin-right: 6px; }
   @media (max-width: 900px) { body { grid-template-columns: 1fr; grid-template-rows: auto 50vh; height: auto; } aside { overflow: visible; } .accbody { overflow: visible; } }
 </style>
 </head>
-<body>
+<body class="page">
 <aside>
-  <a href="/">&larr; Map</a>
+  <nav id="pagenav"></nav>
   <h3 id="title">Heard</h3>
-  <div id="controls"><label>Last <select id="minutes"></select> minutes</label><span id="asof"></span><span id="count"></span></div>
+  <div id="controls"><label>Last <select id="minutes"></select> minutes</label><span id="asof" class="meta"></span><span id="count" class="meta"></span></div>
   <div id="busy" hidden><span class="spin"></span><span id="busytext"></span></div>
   <div id="err"></div>
   <section class="acc open" id="acc-air">
     <button class="acchead" id="acchead-air" title="Fold the list of aircraft away"><span class="chev" id="chev-air">&#9662;</span> Airframes <span class="count" id="aircount"></span></button>
-    <div class="accbody"><ul id="list"></ul><div id="empty" class="empty" hidden></div></div>
+    <div class="accbody"><ul id="list"></ul><div id="empty" hidden></div></div>
   </section>
   <section class="acc open" id="acc-msgs">
     <button class="acchead" id="acchead-msgs" title="Fold the messages away"><span class="chev" id="chev-msgs">&#9662;</span> Messages <span class="count" id="msgcount"></span></button>
@@ -91,57 +54,41 @@
   <div class="nphead"><b id="mptitle"></b><button id="mpclose" title="Close (Esc)">&#10005;</button></div>
   <div id="mpbody"></div>
 </div>
+<div id="notespanel" hidden>
+  <div class="nphead"><b id="notestitle"></b><button id="notesclose" title="Close">&#10005;</button></div>
+  <div id="notesbody"></div>
+</div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="common.js"></script>
+<script src="notes.js"></script>
 <script src="msgmap.js"></script>
 <script>
 // ---- the heard page --------------------------------------------------------------------
 // The aircraft your own station has heard in the last few minutes, laid out as the map page is: the airframes in a column on the left and,
 // under them, the messages of the one chosen (the (i) on a message opens how it was received, on the right). The map shows each aircraft
 // where it is now, every position a message gave your station (drawn as the map page draws that message: its colour, its wind barb, the diamond of an ATIS request), and the track through them.
-const $ = s => document.querySelector(s);
-const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+mountNav();
 const POLL_MS = 20000;
 let data = null, minutes = null, picked = false, sel = null, selMsg = null, msgs = [], allMode = false, fitted = false, timer = null, loading = false;
 let busyTimer = null, bringIntoView = false;
-let map = null, planes = null, ring = null, windGroup = null, atisGroup = null, wptGroup = null, stationMark = null, msgPanelId = null, stationInfo = {at: 0, by: new Map()};
+let map = null, planes = null, ring = null, windGroup = null, atisGroup = null, wptGroup = null, stationMark = null;
+const msgPanel = mountMessagePanel();   // how a message was received: the panel the map page has
 const expanded = new Set();
-const accOpen = {air: true, msgs: true};
-
-const fmtT = t => new Date(t).toISOString().slice(5, 19).replace('T', ' ') + 'Z';
 const name = a => a.tail || a.hex;
 const clip = (s, n) => (s && s.length > n ? s.slice(0, n - 1) + '…' : s || '');
-const altText = p => (p && p.alt_ft != null ? 'FL' + String(Math.round(p.alt_ft / 100)).padStart(3, '0') : '');
-const latlonText = (lat, lon) => `${Math.abs(lat).toFixed(2)}°${lat >= 0 ? 'N' : 'S'} ${Math.abs(lon).toFixed(2)}°${lon >= 0 ? 'E' : 'W'}`;
 const same = (p, q) => p && q && p.lat === q.lat && p.lon === q.lon;
 
-async function getJSON(url) {
-  const r = await fetch(url);
-  const j = await r.json().catch(() => null);
-  if (!r.ok) throw new Error((j && j.error) || r.statusText);
-  return j;
-}
+const setAcc = accordion(['air', 'msgs']);   // the two sections fold away, and stay as left
 
-function setAcc(which, open) {
-  accOpen[which] = open;
-  $('#acc-' + which).classList.toggle('open', open);
-  $('#chev-' + which).innerHTML = open ? '&#9662;' : '&#9656;';
-}
-$('#acchead-air').onclick = () => setAcc('air', !accOpen.air);
-$('#acchead-msgs').onclick = () => setAcc('msgs', !accOpen.msgs);
-
-// The aeroplane silhouette the map page uses, turned to the track.
-const PLANE_PATH = 'M21 16v-2l-8-5V3.5c0-.83-.67-1.5-1.5-1.5S10 2.67 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z';
+// The aeroplane the map page draws, a size bigger for the chosen one.
 function planeIcon(track, fill, opacity, selected) {
   const size = selected ? 30 : 24;
-  const html = `<svg width="${size}" height="${size}" viewBox="0 0 24 24" style="transform:rotate(${Math.round(track || 0)}deg);opacity:${opacity}"><path d="${PLANE_PATH}" fill="${fill}" stroke="${selected ? '#000' : '#fff'}" stroke-width="1.2" stroke-linejoin="round"/></svg>`;
-  return L.divIcon({className: 'plane', html, iconSize: [size, size], iconAnchor: [size / 2, size / 2]});
+  return L.divIcon({className: 'plane', html: planeSvg(Math.round(track || 0), {fill, opacity, size, stroke: selected ? '#000' : '#fff'}), iconSize: [size, size], iconAnchor: [size / 2, size / 2]});
 }
 
 function ensureMap() {
   if (map) return;
-  map = L.map('map', {worldCopyJump: true}).setView([39, -98], 5);
-  L.tileLayer('/tiles/osm/{z}/{x}/{y}.png', {maxZoom: 12, attribution: '&copy; OpenStreetMap'}).addTo(map);
-  if (L.Tooltip && L.Tooltip.mergeOptions) L.Tooltip.mergeOptions({offset: [16, 0]});
+  map = baseMap('map', {worldCopyJump: true}).setView([39, -98], 5);
   planes = L.layerGroup().addTo(map);
   for (const src of Object.values(SOURCES)) src.group = L.layerGroup().addTo(map);   // one layer for each kind of report, switched from the legend as on the map page
   windGroup = L.layerGroup().addTo(map);
@@ -262,20 +209,29 @@ function drawRing() {
 
 function row(a) {
   const li = el('li', a.hex === sel ? 'sel' : '');
-  const top = el('div');
-  top.append(document.createTextNode(name(a) + (a.flight ? ' · ' + a.flight : '')));
-  if (a.hex_mismatch) { const w = el('span', 'warn', ' ⚠'); w.title = a.hex_mismatch; top.append(w); }
-  li.append(top, el('small', '', [a.hex, a.type, a.country].filter(Boolean).join(' · ')));
-  li.append(el('small', '', `heard ${ago(a.last)} · ${a.messages} message${a.messages > 1 ? 's' : ''}${a.summary ? ' · ' + clip(a.summary, 40) : ''}`));
+  const top = el('div', 'rowtop');
+  top.append(document.createTextNode(name(a) + (a.flight ? ' \u00b7 ' + a.flight : '')), noteButton(a, openNotes));
+  const small = el('small');   // the address copies with a double click, as in the map page's list
+  small.append(copyable(a.hex), document.createTextNode([typeText(a), a.country].filter(Boolean).map(t => ' \u00b7 ' + t).join('')));
+  const wrong = wrongAddress(a);
+  li.append(top, small);
+  if (wrong) li.append(wrong);
+  li.append(el('small', '', `heard ${ago(a.last)} \u00b7 ${a.messages} message${a.messages > 1 ? 's' : ''}${a.summary ? ' \u00b7 ' + clip(a.summary, 40) : ''}`));
   const p = a.pos;
   const c = el('small', 'lastpos');
   if (p) {
-    c.append(document.createTextNode(`${altText(p) || 'alt ?'} · position ${ago(p.t)} `), el('span', 'chip ' + (p.source === 'message' ? 'message' : 'adsb'), p.source === 'message' ? 'message' : p.source));
-    if (a.msg_pos && !same(a.msg_pos, p)) c.append(document.createTextNode(` · heard at ${ago(a.msg_pos.t)}`));
+    c.append(document.createTextNode(`${altText(p.alt_ft) || 'alt ?'} \u00b7 position ${ago(p.t)} `), el('span', 'chip ' + (p.source === 'message' ? 'message' : 'adsb'), p.source === 'message' ? 'message' : p.source));
+    if (a.msg_pos && !same(a.msg_pos, p)) c.append(document.createTextNode(` \u00b7 heard at ${ago(a.msg_pos.t)}`));
   } else c.textContent = 'position unknown';
   li.append(c);
   li.onclick = () => select(a.hex === sel ? null : a.hex);
   return li;
+}
+
+// The airframe's notes, in the panel on the right (the map page's and the Airframes page's): the list is drawn again when they change.
+function openNotes(a) {
+  msgPanel.close();
+  showNotes(a, {onChange: () => load()});
 }
 
 function drawList() {
@@ -306,14 +262,14 @@ function drawHead() {
 // ---- one aircraft's messages --------------------------------------------------------------------
 function msgRow(m) {
   const d = el('div', 'msg' + (m.lat != null ? ' hasloc' : '') + (m.id === selMsg ? ' sel' : ''));
-  d.append(el('time', '', fmtT(m.t)), el('span', 'kind', m.label || m.kind || '?'), document.createTextNode(m.summary || m.kind || ''));
+  d.append(el('time', '', fmtDay(m.t, true)), el('span', 'kind', m.label || m.kind || '?'), document.createTextNode(m.summary || m.kind || ''));
   for (const [flag, why] of [['?', m.suspect && 'position suspect: ' + m.suspect]]) {
     if (!why) continue;
     const w = el('span', 'warn', flag); w.title = why; d.append(w);
   }
   const info = el('button', 'mpbtn', 'ⓘ');   // in the top right corner of the row, whatever the text does
   info.type = 'button'; info.title = 'How this message was received';
-  info.onclick = e => { e.stopPropagation(); selMsg = m.id; drawMsgs(); drawRing(); openMsgPanel(m); };
+  info.onclick = e => { e.stopPropagation(); selMsg = m.id; drawMsgs(); drawRing(); msgPanel.open(m); };
   d.append(info);
   const pre = el('pre');
   pre.hidden = !expanded.has(m.id);
@@ -326,7 +282,7 @@ function msgRow(m) {
     selMsg = m.id;
     drawMsgs(); drawRing();
     if (m.lat != null && map && !map.getBounds().pad(-0.1).contains([m.lat, m.lon])) map.panTo([m.lat, m.lon]);
-    if (!$('#msgpanel').hidden) openMsgPanel(m);   // the panel follows the message chosen
+    if (msgPanel.isOpen()) msgPanel.open(m);   // the panel follows the message chosen
   };
   return d;
 }
@@ -344,13 +300,11 @@ function drawMsgs() {
   all.title = 'Ask airframes.io for what every station heard from this aircraft, not only yours (one request)';
   all.onclick = async () => { allMode = !allMode; await loadMessages(); };
   const bar = el('p', 'hint');
-  bar.append(el('b', '', a ? name(a) + (a.flight ? ' · ' + a.flight : '') : sel), document.createTextNode(' '), all);
-  if (a && !a.watched) {
-    const w = el('button', '', 'Watch');
-    w.title = 'Start tracking this aircraft on the map page';
-    w.onclick = () => watch(a, w);
-    bar.append(w);
-  } else if (a) bar.append(el('span', '', 'watching'));
+  bar.append(el('b', '', a ? name(a) + (a.flight ? ' \u00b7 ' + a.flight : '') : sel));
+  if (a && a.tail) bar.append(copyButton(a.tail, 'the registration'));
+  bar.append(copyButton(sel, 'the address'), document.createTextNode(' '), all);
+  if (a && !a.watched) bar.append(watchButton(a, load));
+  else if (a) bar.append(el('span', 'watching', 'watching'));
   const lines = [bar];
   if (a && a.hex_mismatch) lines.push(el('p', 'hint warn', '⚠ ' + a.hex_mismatch));
   if (!a) lines.push(el('p', 'hint', 'not heard in this window'));
@@ -360,76 +314,11 @@ function drawMsgs() {
   $('#msgs').replaceChildren(...(list.length ? list.map(msgRow) : [el('div', 'empty', allMode ? 'airframes.io has nothing for this aircraft in the last day.' : 'No messages held for this aircraft in this window.')]));
 }
 
-// ---- how a message was received -------------------------------------------------------------------
-// The panel the map page has: the station that heard it (and where it is, from airframes.io's list, the Stations page's), the link, the
-// frequency and the numbers. Everything comes off the radio or the network, so it is put in as text, never as HTML.
-async function stationFor(ident) {
-  if (!ident) return null;
-  if (Date.now() - stationInfo.at > 5 * 60000) {   // the list changes slowly: asked for at most every five minutes
-    try {
-      const d = await getJSON('/api/stations');
-      stationInfo = {at: Date.now(), by: new Map((d.stations || []).map(x => [x.ident, x]))};
-    } catch (e) { stationInfo = {at: Date.now() - 4 * 60000, by: stationInfo.by}; }   // not again for a minute
-  }
-  return stationInfo.by.get(ident) || null;
-}
-function mpSection(title, rows) {
-  const h = document.createElement('h4');
-  h.textContent = title;
-  const dl = document.createElement('dl');
-  dl.className = 'mpbox';
-  for (const [k, v] of rows.filter(r => r[1] != null && r[1] !== '')) {
-    const dt = document.createElement('dt'), dd = document.createElement('dd');
-    dt.textContent = k;
-    if (v && v.href) { const a = document.createElement('a'); a.textContent = v.text; a.href = v.href; a.target = '_blank'; a.rel = 'noopener'; dd.append(a); }
-    else dd.textContent = v;
-    dl.append(dt, dd);
-  }
-  return [h, dl];
-}
-async function openMsgPanel(m) {
-  msgPanelId = m.id;
-  $('#mptitle').textContent = `Message · ${(m.kind || '').replace('_', ' ')}${m.label ? ' · label ' + m.label : ''}`;
-  $('#msgpanel').hidden = false;
-  const station = await stationFor(m.station);
-  if (msgPanelId !== m.id) return;   // another message was opened while the list was fetched
-  const place = station && station.known ? [station.lat != null ? `${latlonText(station.lat, station.lon)}${station.fuzzed ? ' (approximate)' : ''}` : '',
-    station.nearest_airport ? `near ${station.nearest_airport}` : '', station.country].filter(Boolean).join(', ') : '';
-  const reception = [['Received', `${fmtT(m.t)} (${ago(m.t)})`], ['Link', m.source], ['Frequency', m.freq != null ? `${m.freq.toFixed(3)} MHz` : ''],
-    ['Signal', m.level != null ? `${m.level} dB` : ''], ['Heard', m.rx_count > 1 ? `${m.rx_count} times` : '']];
-  const stationRows = [['Name', m.station ? {text: m.station, href: '/stations.html#' + encodeURIComponent(m.station)} : 'not recorded'],
-    ['Location', place || (m.station ? 'not in airframes.io’s list' : '')], ['Receiver', station && station.known ? [station.application, station.source_type].filter(Boolean).join(', ') : '']];
-  const ident = [['Direction', m.dir === 'up' ? 'to the aircraft' : m.dir === 'down' ? 'from the aircraft' : m.dir], ['Label', m.label], ['Message number', m.msg_num], ['Block', m.block_id],
-    ['Flight', [m.flight, m.callsign].filter(Boolean).join(' · ')], ['Aircraft', m.tail], ['Position', m.lat != null ? posLine({lat: m.lat, lon: m.lon, alt_ft: m.alt_ft}) : '']];
-  const decHead = el('h4', '', 'Decoded'), dec = el('div', 'mpdec', m.summary || ''), rawHead = el('h4', '', 'Raw text'), raw = el('pre', '', m.raw);
-  const nodes = [...mpSection('Reception', reception), ...mpSection('Station', stationRows), ...mpSection('Message', ident), decHead, dec];
-  if (m.detail && m.detail !== m.summary) nodes.push(el('pre', '', m.detail));
-  nodes.push(rawHead, raw, el('div', 'mpnote', 'Station details are airframes.io’s; the Stations page has them for every station.'));
-  $('#mpbody').replaceChildren(...nodes);
-}
-const closeMsgPanel = () => { msgPanelId = null; $('#msgpanel').hidden = true; };
-$('#mpclose').onclick = closeMsgPanel;
-if (document.addEventListener) document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('#msgpanel').hidden) closeMsgPanel(); });
-
-async function watch(a, b) {
-  b.disabled = true;
-  const post = input => fetch('/api/watches', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({input, hex: a.hex})});
-  try {
-    let r = a.tail ? await post('tail:' + a.tail) : null;
-    if (!r || !r.ok) r = await post('hex:' + a.hex);
-    if (!r.ok) throw new Error(((await r.json().catch(() => ({}))) || {}).error || r.statusText);
-    await load();
-  } catch (e) {
-    $('#err').textContent = `Could not watch ${name(a)}: ${e.message}`;
-    b.disabled = false;
-  }
-}
-
 async function loadMessages() {
   if (!sel) return;
   const want = sel;
   try {
-    const j = await getJSON(`/api/heard/${sel}/messages${allMode ? '?all=1' : ''}`);
+    const j = await api(`/api/heard/${sel}/messages${allMode ? '?all=1' : ''}`);
     if (want !== sel) return;   // another aircraft was chosen meanwhile
     msgs = j;
     $('#err').textContent = '';
@@ -448,7 +337,7 @@ function select(hex, msgId = null) {
   bringIntoView = !!hex;
   allMode = false;
   msgs = [];
-  closeMsgPanel();
+  msgPanel.close();
   render();
   if (hex) {
     loadMessages();
@@ -492,7 +381,7 @@ async function load() {
   loading = true;
   clearTimeout(busyTimer);
   try {
-    const j = await getJSON(`/api/heard${minutes ? '?minutes=' + minutes : ''}`);
+    const j = await api(`/api/heard${minutes ? '?minutes=' + minutes : ''}`);
     data = j;
     if (!picked) minutes = j.minutes;
     $('#err').textContent = '';
@@ -524,7 +413,7 @@ if (cached) {
 }
 $('#minutes').onchange = () => { minutes = Number($('#minutes').value); picked = true; load(); };
 load();
-timer = setInterval(() => { if (!(typeof document.hidden === 'boolean' && document.hidden)) load(); }, POLL_MS);
+timer = every(POLL_MS, load);
 </script>
 </body>
 </html>

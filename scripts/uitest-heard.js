@@ -2,7 +2,7 @@
 // API. Run: node scripts/uitest-heard.js
 const fs = require('fs'), vm = require('vm'), assert = require('assert'), path = require('path');
 const html = fs.readFileSync(path.join(__dirname, '../internal/server/static/heard.html'), 'utf8');
-const msgmap = fs.readFileSync(path.join(__dirname, '../internal/server/static/msgmap.js'), 'utf8');   // loaded before the page's script, as the page does
+const msgmap = ['common.js', 'notes.js', 'msgmap.js'].map(f => fs.readFileSync(path.join(__dirname, '../internal/server/static', f), 'utf8')).join('\n');   // loaded before the page's script, as the page does
 const src = msgmap + '\n' + html.match(/<script>\n(\/\/ ---- the heard page[\s\S]*?)<\/script>/)[1];
 
 class El {
@@ -21,14 +21,14 @@ const A = (o) => ({hex: 'A81A4C', tail: 'N621DN', flight: 'DL2915', type: 'B752'
 const P = (lat, lon, ago, source = 'message', o = {}) => ({lat, lon, t: iso(NOW - ago), source, ...o});
 // ADS-B has it now; a message put it further back, and its trail runs from the one to the other
 const MK = (id, ago, kind, o) => ({id, t: iso(NOW - ago), label: 'H1', kind, summary: kind + ' ' + id, ...o});
-const PLACED = A({marks: [
+const PLACED = A({notes: 2, last_note: 'wing flex', marks: [
   MK(11, 480000, 'adsc', {lat: 40.0, lon: -105.5, alt_ft: 30000, gs: 450, trk: 90, summary: 'ADS-C report', wx: {dir: 270, kt: 80, temp_c: -52}, pos_t: iso(NOW - 480000)}),
   MK(12, 300000, 'cpdlc', {lat: 40.03, lon: -105.3, alt_ft: 31000, summary: 'CPDLC position report', suspect: ''}),
   MK(13, 250000, 'datis_request', {summary: 'D-ATIS arrival request for KDEN', airports: [{code: 'KDEN', name: 'Denver International', lat: 39.86, lon: -104.67, type: 'arrival'}]}),
   MK(14, 100000, 'fms_position', {lat: 40.08, lon: -105.0, summary: 'FMS position', suspect: 'impossible jump'}),
 ], pos: P(40.1, -104.9, 30000, 'adsb.lol', {alt_ft: 31000, track: 90, gs: 450}), msg_pos: P(40.0, -105.5, 480000, 'message', {alt_ft: 30000}),
   trail: [P(40.0, -105.5, 480000), P(40.05, -105.2, 200000, 'adsb.lol', {alt_ft: 31000, gs: 440, track: 90}), P(40.1, -104.9, 30000, 'adsb.lol')]});
-const MSGPOS = A({marks: [MK(21, 600000, 'ops_report', {lat: 39.0, lon: -104.0, summary: 'Weather observation'})], hex: 'A6ED3B', tail: 'N123AB', flight: '', type: '', last: iso(NOW - 120000), pos: P(39.0, -104.0, 600000, 'message', {alt_ft: 12000}), msg_pos: P(39.0, -104.0, 600000, 'message', {alt_ft: 12000}), trail: [P(39.0, -104.0, 600000)]});
+const MSGPOS = A({type: 'B738', type_manual: true, marks: [MK(21, 600000, 'ops_report', {lat: 39.0, lon: -104.0, summary: 'Weather observation'})], hex: 'A6ED3B', tail: 'N123AB', flight: '', last: iso(NOW - 120000), pos: P(39.0, -104.0, 600000, 'message', {alt_ft: 12000}), msg_pos: P(39.0, -104.0, 600000, 'message', {alt_ft: 12000}), trail: [P(39.0, -104.0, 600000)]});
 // one message position and an ADS-B one: no trail but the line between them is drawn
 const TWO = A({marks: [MK(31, 900000, 'fms_position', {lat: 41, lon: -101, summary: 'FMS position'})], hex: 'A00002', tail: 'N2', flight: '', type: '', pos: P(41, -100, 20000, 'adsb.fi'), msg_pos: P(41, -101, 900000, 'message'), trail: [P(41, -101, 900000), P(41, -100, 20000, 'adsb.fi')]});
 const NOPOS = A({hex: '762AD6', tail: '9V-SFQ', flight: '', type: '', country: 'Pakistan', last: iso(NOW - 240000), messages: 1, hex_mismatch: '9V-SFQ is a SG registration, but 762AD6 is in the block allocated to Pakistan (PK)'});
@@ -107,13 +107,14 @@ const btn = (w, id, label) => all(q(w, id)).find(e => e.tag === 'button' && (lab
   assert.ok(text(list[1]).includes('message'), 'where a position came from');
   assert.ok(text(list[2]).includes('position unknown'), 'an aircraft with no position stays in the list');
   assert.ok(text(list[3]).startsWith('ABCDEF'), 'an aircraft with no registration is shown by its address');
-  assert.ok(text(list[2]).includes('⚠') && list[2].children[0].children[1].title.includes('Pakistan'), 'an address that cannot be the registration’s is flagged');
+  const warn = all(list[2]).find(e => /wrong address/.test(e.textContent));
+  assert.ok(warn && warn.title.includes('Pakistan'), 'an address that cannot be the registration\u2019s is flagged, as on the Airframes page');
 
   // the map: a plane for each placed aircraft, in the colour of where its position came from, and the station
   assert.strictEqual(planes(w).length, 3);
   assert.ok(planes(w)[0].o.icon.html.includes('#0a58ca') && planes(w)[1].o.icon.html.includes('#d9822b'), 'ADS-B blue, from a message orange');
   assert.ok(planes(w)[0].o.icon.html.includes('rotate(90deg)'), 'turned to its track');
-  assert.ok(planes(w)[1].o.icon.html.includes('opacity:0.55'), 'a position ten minutes old is faded');
+  assert.ok(planes(w)[1].o.icon.html.includes('opacity: 0.55'), 'a position ten minutes old is faded');
   // the hover: one short line for each fact, as on the map page, and none long enough to run off the screen
   assert.deepStrictEqual(tl(planes(w)[0]).slice(0, 4), ['N621DN · DL2915', 'A81A4C · B752', 'United States', '31,000 ft  450 kt · track 90°']);
   assert.ok(tl(planes(w)[0]).some(l => /^position \d+s ago \(adsb.lol\)$/.test(l)), tl(planes(w)[0]).join('|'));
@@ -285,10 +286,29 @@ const btn = (w, id, label) => all(q(w, id)).find(e => e.tag === 'button' && (lab
   assert.strictEqual(q(w, '#mptitle').textContent, 'Message · ops report · label H1');
   const panel = text(q(w, '#mpbody'));
   for (const bit of ['136.650 MHz', '-34 dB', 'OV-KEIK-VDL', '39.97°N 105.09°W, near KEIK, United States', 'dumpvdl2', 'M01A', 'vdl', '2 times', 'report 2', 'DETAIL TWO', 'RAW TEXT 2']) assert.ok(panel.includes(bit), bit + ' in ' + panel);
+  const copies = all(q(w, '#mpbody')).filter(e => e.className === 'copy');
+  assert.deepStrictEqual(copies.map(b => b.title), ['Copy the decoded text', 'Copy the raw text'], 'the panel has the copy buttons the map page\u2019s has');
+  assert.ok(text(q(w, '#mpbody')).includes('Signal') && text(q(w, '#mpbody')).includes('-34 dB'));
   q(w, '#msgs').children[1].onclick(); await w.settle();   // another message while it is open: the panel follows
   assert.ok(text(q(w, '#mpbody')).includes('RAW TEXT 1'), 'the panel follows the message chosen');
   await q(w, '#mpclose').onclick();
   assert.strictEqual(q(w, '#msgpanel').hidden, true);
+
+  // the rows and the bar over the messages share what the other pages have: notes, a type with its star, the address and registration to copy
+  assert.ok(text(rowsOf(w, '#list')[1]).includes('B738*'), 'a type entered by hand has its star');
+  const nb = all(rowsOf(w, '#list')[0]).find(e => e.className === 'notebtn');
+  assert.ok(nb && nb.textContent.includes('2') && /wing flex/.test(nb.title), 'a row has its notes button, with the count');
+  let stopped2 = false;
+  w.byId['/api/airframes/A81A4C/notes'] = null;
+  nb.onclick({stopPropagation() { stopped2 = true; }}); await w.settle();
+  assert.ok(stopped2, 'and it does not also choose the aircraft');
+  assert.strictEqual(q(w, '#notespanel').hidden, false);
+  assert.strictEqual(q(w, '#notestitle').textContent, 'Notes \u00b7 N621DN \u00b7 B752');
+  assert.strictEqual(q(w, '#msgpanel').hidden, true, 'one panel at a time');
+  assert.deepStrictEqual(all(q(w, '#msgcontrols')).filter(e => e.className === 'copy').map(b => b.title), ['Copy the registration', 'Copy the address']);
+  assert.ok(rowsOf(w, '#list')[0].children.some(c => c.children.some(x => x.title === 'Double-click to copy')), 'the address copies with a double click');
+  q(w, '#notesclose').onclick();
+  assert.strictEqual(q(w, '#notespanel').hidden, true);
 
   // 4. every station's messages
   const allBtn = btn(w, '#msgcontrols', /Every station/);

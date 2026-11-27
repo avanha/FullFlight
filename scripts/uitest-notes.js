@@ -2,6 +2,7 @@
 // run under node against a fake DOM and an in-memory copy of the notes API. Run: node scripts/uitest-notes.js
 const fs = require('fs'), vm = require('vm'), assert = require('assert'), path = require('path');
 const static_ = path.join(__dirname, '../internal/server/static');
+const commonSrc = fs.readFileSync(path.join(static_, 'common.js'), 'utf8');   // loaded before the others, as the pages do
 const notesSrc = fs.readFileSync(path.join(static_, 'notes.js'), 'utf8');
 const airframesHtml = fs.readFileSync(path.join(static_, 'airframes.html'), 'utf8');
 const pageSrc = airframesHtml.match(/<script>\n(\/\/ ---- the airframes page[\s\S]*?)<\/script>/)[1];
@@ -63,7 +64,7 @@ function newWorld() {
   };
   w.ctx = vm.createContext({document: w.document, fetch: (...a) => w.fetch(...a), console, Date, Math, Number, JSON, Promise, Set, Map, String, Array,
     setInterval: (f, ms) => w.intervals.push([f, ms]), confirm: () => w.confirmAnswer, prompt: (msg, dflt) => { w.prompts.push([msg, dflt]); return w.promptAnswer; }});
-  vm.runInContext(notesSrc, w.ctx);
+  vm.runInContext(commonSrc + '\n' + notesSrc, w.ctx);
   return w;
 }
 const tick = () => new Promise(r => setTimeout(r, 5));

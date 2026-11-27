@@ -58,6 +58,8 @@ type heardAircraftJSON struct {
 	MsgPos      *heardPosJSON  `json:"msg_pos,omitempty"` // the last position a message gave the station
 	Trail       []heardPosJSON `json:"trail,omitempty"`   // every position in the window, oldest first
 	Watched     bool           `json:"watched,omitempty"`
+	TypeManual  bool           `json:"type_manual,omitempty"` // Type is one entered by hand on the Airframes page
+	Notes       int            `json:"notes"`                 // how many notes the airframe has
 	// Marks are the messages to draw on the map, in the form the map page's list has them (without their raw text, which comes with the
 	// aircraft's messages): those that carry a position, and D-ATIS, METAR and TAF requests, which are marked where the aircraft was.
 	Marks []messageJSON `json:"marks,omitempty"`
@@ -115,6 +117,8 @@ func (s *Server) heard(w http.ResponseWriter, r *http.Request) {
 		if t := s.Store.TypeForHex(a.Hex); t != "" {
 			j.Type = t // one you entered, or one a feed gave us before
 		}
+		j.TypeManual = s.Store.ManualType(a.Hex) != ""
+		j.Notes, _ = s.Store.NoteSummary(a.Hex)
 		j.Country, j.CountryCode, _ = regs.CountryFor(a.Hex, a.Tail)
 		if a.Tail != "" {
 			j.HexMismatch = regs.HexMismatch(a.Hex, a.Tail)
