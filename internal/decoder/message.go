@@ -1,6 +1,7 @@
 package decoder
 
 import (
+	"fmt"
 	"regexp"
 	"sort"
 	"strconv"
@@ -184,6 +185,31 @@ func classify(label, body string) (Kind, string, Direction) {
 // it applies, and runs our own parsers for the rest. Identity is always derived
 // from the raw text, never from airframes.io metadata.
 func Decode(m Message) (Result, error) {
+	r, err := decode(m)
+	if err == nil {
+		withWind(&r)
+	}
+	return r, err
+}
+
+// withWind puts the wind and temperature a message carries into its decoded text, for the decoders that read them (into Wx) but did not
+// write them out: what the map draws as a barb is then also in the words.
+func withWind(r *Result) {
+	w := r.Wx
+	if w == nil || w.WindDirDeg == nil || w.WindKt == nil || strings.Contains(strings.ToLower(r.Text), "wind") {
+		return
+	}
+	line := fmt.Sprintf("Wind %03.0f\u00b0/%.0f kt", *w.WindDirDeg, *w.WindKt)
+	if w.TempC != nil {
+		line += fmt.Sprintf(", temperature %.0f\u00b0C", *w.TempC)
+	}
+	if r.Text == "" {
+		r.Text = r.Summary
+	}
+	r.Text += "\n" + line
+}
+
+func decode(m Message) (Result, error) {
 	r, err := decodeOnce(m)
 	if err != nil || r.Kind != KindUnknown {
 		return r, err

@@ -85,3 +85,22 @@ func TestA320ReportKeepsItsTime(t *testing.T) {
 		t.Errorf("summary %q", r.Summary)
 	}
 }
+
+// REP239, a position report in fixed columns, from Delta's N545DE (KSLC→KATL near Denver at 07:40Z; and just after takeoff, with blanks for zeros).
+func TestRep239PositionReport(t *testing.T) {
+	r, err := Decode(Message{Label: "H1", Text: "A321,000279,1,1,TB000000/REP239,00,00,4/239N545DE0912112726074017777N39599W104819330-26-53325 56AH0505 21600 276 490-0009410100APPSZKSLCKATL   33000XXX.XX------0.7800   444 231.68 106.3102.1  98.518528032956"})
+	o, _ := r.Fields["ops"].(OpsReport)
+	if err != nil || r.Kind != KindOps || r.Identity.Tail != "N545DE" || o.Origin != "KSLC" || o.Dest != "KATL" || o.At != "2026-11-27T07:40:00Z" || o.Info["mach"] != "0.7800" {
+		t.Fatalf("%v %v %+v", err, r.Kind, o)
+	}
+	if r.Pos == nil || r.Pos.Lat != 39.599 || r.Pos.Lon != -104.819 || *r.Pos.AltFt != 33000 {
+		t.Fatalf("pos %+v", r.Pos)
+	}
+	if w := r.Wx; w == nil || *w.TempC != -53 || *w.WindDirDeg != 325 || *w.WindKt != 56 {
+		t.Errorf("weather %+v", w)
+	}
+	r, _ = Decode(Message{Label: "H1", Text: "A321,000269,1,1,TB000000/REP239,00,00,4/239N545DE0912112726065517437N40778W112 99 68 17  6265  9AH0505 27320 257 277 007963010      KSLCKATL   23000XXX.XX-------.----  2674 146.84- 52.3306.9- 63.4191040 7234"})
+	if r.Kind != KindOps || r.Pos == nil || r.Pos.Lat != 40.778 || r.Pos.Lon != -112.099 || *r.Pos.AltFt != 6800 || *r.Wx.TempC != 6 || *r.Wx.WindDirDeg != 265 || *r.Wx.WindKt != 9 {
+		t.Errorf("%v %+v %+v", r.Kind, r.Pos, r.Wx)
+	}
+}

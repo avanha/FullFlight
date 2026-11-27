@@ -22,7 +22,11 @@ var (
 	acmsTitleRe = regexp.MustCompile(`/C1(\d{3,4}),([^/,]+)/`)
 	acmsAirline = regexp.MustCompile(`(AAL|UAL|DAL|ASA|ACA|SWA|JBU)\d`)
 	trpHeadRe   = regexp.MustCompile(`(?m)^TRP ([A-Z]{4}) ([A-Z]{4}) +(\d+) +(\d+)`)
-	trpPointRe  = regexp.MustCompile(`(?:^|[/\s])(\d{6}), *(-? *\d{1,2}\.\d{4}), *(-? *\d{1,3}\.\d{4}), *(\d{1,3}),`)
+	// REP239, a position report in fixed columns (blanks stand for zeros): tail, flight, month, day, year, hhmm, five digits not read, latitude
+	// (degrees and thousandths), longitude, altitude in hundreds of feet, total and static air temperature, wind direction and speed, then (after
+	// more numbers) origin and destination and the Mach number. Checked against the times it was received and the aircraft's track.
+	rep239Re   = regexp.MustCompile(`^239([A-Z0-9]{6})(\d{4})(\d\d)(\d\d)(\d\d)(\d\d)(\d\d)\d{5}([NS])(\d{5})([EW])([\d ]{6})([\d ]{3})([-\d ]{3})([-\d ]{3})([\d ]{3})([\d ]{3})(?:.*?([A-Z]{4})([A-Z]{4}) +\d+XXX\.XX-*(\d\.\d+)?)?`)
+	trpPointRe = regexp.MustCompile(`(?:^|[/\s])(\d{6}), *(-? *\d{1,2}\.\d{4}), *(-? *\d{1,3}\.\d{4}), *(\d{1,3}),`)
 )
 
 func signed(s string) float64 { return atof(strings.ReplaceAll(s, " ", "")) }
@@ -35,6 +39,9 @@ func parseACMS(text string) (opsParsed, bool) {
 	}
 	t = strings.ReplaceAll(t, "\r", "")
 	o := OpsReport{Event: "REP" + h[2], Info: map[string]string{"type": h[1]}}
+	if h[2] == "239" {
+		return parseRep239(h[1], strings.TrimPrefix(t, h[0]))
+	}
 	var lines []string
 	var p *Pos
 	if th := trpHeadRe.FindStringSubmatch(t); th != nil {
@@ -117,4 +124,41 @@ func parseACMS(text string) (opsParsed, bool) {
 		s += fmt.Sprintf(" at %s on %s %s", o.Info["time"], o.Info["day"], o.Info["month"])
 	}
 	return opsParsed{rep: o, summary: s, extra: lines, tail: tail}, true
+}
+
+func parseRep239(family, body string) (opsParsed, bool) {
+	m := rep239Re.FindStringSubmatch(body)
+	if m == nil {
+		return opsParsed{}, false
+	}
+	num := func(s string) float64 { return atof(strings.ReplaceAll(strings.TrimSpace(s), " ", "0")) }
+	hh, mm := atoi(m[6]), atoi(m[7])
+	lat, lon := atof(m[9])/1000, num(m[11])/1000
+	if m[8] == "S" {
+		lat = -lat
+	}
+	if m[10] == "W" {
+		lon = -lon
+	}
+	alt, tat, sat := atof(strings.TrimSpace(m[12]))*100, atof(strings.TrimSpace(m[13])), atof(strings.TrimSpace(m[14]))
+	dir, kt := atof(strings.TrimSpace(m[15])), atof(strings.TrimSpace(m[16]))
+	if hh > 23 || mm > 59 || lat > 90 || lon > 180 || dir > 360 {
+		return opsParsed{}, false
+	}
+	o := OpsReport{Event: "REP239", Reg: m[1], Origin: m[17], Dest: m[18], Info: map[string]string{"type": family, "flight_number": m[2], "total_air_temp_c": fmt.Sprint(tat)}}
+	if at, ok := eventTime(m[5]+m[3]+m[4], m[6]+m[7]+"00", true); ok {
+		o.At = at.Format("2006-01-02T15:04:05Z07:00")
+	}
+	if m[19] != "" {
+		o.Info["mach"] = m[19]
+	}
+	s := fmt.Sprintf("%s position report %s, %s", family, latlon(lat, lon), flightLevel(alt))
+	if r := route(o.Origin, o.Dest); r != "" {
+		s = fmt.Sprintf("%s position report %s %s, %s", family, r, latlon(lat, lon), flightLevel(alt))
+	}
+	extra := []string{fmt.Sprintf("wind %03.0f\u00b0/%.0fkt, %.0f\u00b0C (total air temperature %.0f\u00b0C)", dir, kt, sat, tat)}
+	if m[19] != "" {
+		extra = append(extra, "Mach "+m[19])
+	}
+	return opsParsed{rep: o, pos: &Pos{Lat: lat, Lon: lon, AltFt: &alt, Secs: float64(hh*3600 + mm*60), Basis: BasisDay, Minute: true}, wx: &Weather{WindDirDeg: &dir, WindKt: &kt, TempC: &sat}, summary: s, extra: extra, tail: m[1]}, true
 }
