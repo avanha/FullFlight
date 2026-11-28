@@ -70,26 +70,55 @@ func alaskaFlight(digits string) string {
 	return "AS" + strconv.Itoa(n)
 }
 
-// The takeoff report on label H1, a few lines of engine and system numbers after the first two:
+// The flight-phase reports of the Boeing 737 (Alaska's and United's alike) on label H1, a few lines of engine and system numbers after the first two:
 //
 //	B44B
 //	N956AK    21388KBURKSEATO311026180429
 //
-// The tail, a digit (the leg of the day), the flight, the route, then TO and the takeoff as ddmmyy and hhmmss UTC.
-var akTakeoffRe = regexp.MustCompile(`^\w{4}\s+([A-Z0-9-]+) +\d(\d{4})([A-Z]{4})([A-Z]{4})TO(\d{6})(\d{6})`)
+// The tail, a digit (the leg of the day), the flight, the route, a code for the phase of flight, then the time as ddmmyy and hhmmss UTC.
+// TO, CL, ER, DC and AP follow the flight in that order (checked against the times of one flight's reports: takeoff, two minutes later
+// the climb, then the cruise), so they are read as takeoff, climb, cruise, descent and approach. PO comes some twenty minutes before the
+// takeoff and SD after a landing, and IC, TA and ES are seen too: their codes are shown as they are. The numbers are not read, and a long
+// report's other blocks (tables of numbers with no header) are not read at all. The flight number is Alaska's four digits (behind the
+// leg digit when there are five); United's has seven digits, which are not a flight number, so only Alaska's aircraft (AK) are given one.
+var akPhaseRe = regexp.MustCompile(`^(?:#DFB)?\w{3}[AB]\s*(\d?[A-Z][A-Z0-9-]{3,5}) +(\d{1,7}) *([A-Z]{4})([A-Z]{4})([A-Z]{2})(\d{6})(\d{6})`)
 
-func parseAlaskaTakeoff(text string) (opsParsed, bool) {
-	m := akTakeoffRe.FindStringSubmatch(strings.ReplaceAll(strings.TrimSpace(text), "\r", ""))
-	if m == nil {
+var akPhases = map[string]string{"TO": "takeoff", "CL": "climb", "ER": "cruise", "DC": "descent", "AP": "approach"}
+
+func parseAlaskaPhase(text string) (opsParsed, bool) {
+	m := akPhaseRe.FindStringSubmatch(strings.ReplaceAll(strings.TrimSpace(text), "\r", ""))
+	if m == nil || !strings.Contains(text, "BCG3B") && m[5] != "TO" {
 		return opsParsed{}, false
 	}
-	at, ok := eventTime(m[5], m[6], false)
+	at, ok := eventTime(m[6], m[7], false)
 	if !ok {
 		return opsParsed{}, false
 	}
-	o := OpsReport{Airline: "Alaska", Event: "TO", Origin: m[3], Dest: m[4], Reg: m[1], Flight: alaskaFlight(m[2]), At: at.Format(time.RFC3339), OffAt: at.Format(time.RFC3339)}
-	s := fmt.Sprintf("Alaska %s takeoff report %s: off %s", o.Flight, route(o.Origin, o.Dest), at.Format("15:04:05Z"))
-	return opsParsed{rep: o, summary: s, tail: o.Reg}, true
+	tail := strings.TrimLeft(m[1], "0123456789") // (a digit sometimes comes before it)
+	o := OpsReport{Event: m[5], Origin: m[3], Dest: m[4], Reg: tail, At: at.Format(time.RFC3339)}
+	if strings.HasSuffix(tail, "AK") {
+		o.Airline = "Alaska"
+		digits := m[2]
+		if len(digits) == 5 {
+			digits = digits[1:]
+		}
+		if len(digits) <= 4 && len(digits) >= 2 {
+			o.Flight = alaskaFlight(digits)
+		}
+	}
+	what := m[5] + " report"
+	if w, ok := akPhases[m[5]]; ok {
+		what = w + " report"
+	}
+	s := fmt.Sprintf("%s %s %s %s", reportStart(o), o.Flight, what, route(o.Origin, o.Dest))
+	s = strings.Join(strings.Fields(s), " ")
+	if m[5] == "TO" {
+		o.OffAt = o.At
+		s += ": off " + at.Format("15:04:05Z")
+	} else {
+		s += " at " + at.Format("15:04:05Z")
+	}
+	return opsParsed{rep: o, summary: s, tail: tail}, true
 }
 
 // The position report that starts ABS (ABS001DA_ N956AK KSEAKMCO, then a line for each position), a cousin of EB with its

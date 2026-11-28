@@ -79,3 +79,26 @@ func TestTheABSPositionReportIsNamedForTheFlightItWasTaggedWith(t *testing.T) {
 		}
 	}
 }
+
+// The other phase reports of the same family (first lines only): climb, cruise, descent, approach, power-up, and United's, whose flight field
+// is not a flight number.
+func TestBoeingPhaseReports(t *testing.T) {
+	for _, c := range []struct {
+		text, event, flight, origin, dest, at, summary string
+	}{
+		{"B31AN956AK    1346 KSEAKMCOCL271026162545128810606\r\nB0A91460A915BCG3B-L200-0003", "CL", "AS1346", "KSEA", "KMCO", "2026-10-27T16:25:45Z", "Alaska AS1346 climb report KSEA→KMCO at 16:25:45Z"},
+		{"B43B\r\nN956AK    2419 KMCOKSEAER271026232848\r\n3537186260A91460A915BCG3B-L200-0003", "ER", "AS2419", "KMCO", "KSEA", "2026-10-27T23:28:48Z", "Alaska AS2419 cruise report KMCO→KSEA at 23:28:48Z"},
+		{"B07B\r\n4N985AK 2973753 MMPRKSFODC231126052222\r\n3819299160B32660B338BCG3B-L200-0003", "DC", "", "MMPR", "KSFO", "2026-11-23T05:22:22Z", "Alaska descent report MMPR→KSFO at 05:22:22Z"},
+		{"B09B\r\nN956AK    1649 KPDXKBURPO011126230019\r\n2177 51860A91400000-BCG3B-L200", "PO", "AS1649", "KPDX", "KBUR", "2026-11-01T23:00:19Z", "Alaska AS1649 PO report KPDX→KBUR at 23:00:19Z"},
+		{"B39B\r\nN17362   1951684KFLLKLAXCL301026190415\r\n2177 51860A91400000-BCG3B-L200", "CL", "", "KFLL", "KLAX", "2026-10-30T19:04:15Z", "Airline climb report KFLL→KLAX at 19:04:15Z"},
+	} {
+		r, o := alaska(t, "H1", c.text)
+		if r.Kind != KindOps || o.Event != c.event || o.Flight != c.flight || o.Origin != c.origin || o.Dest != c.dest || o.At != c.at || r.Summary != c.summary {
+			t.Errorf("%s: %v %+v %q", c.event, r.Kind, o, r.Summary)
+		}
+	}
+	// text that merely starts like one is not read
+	if r, _ := alaska(t, "H1", "B09B\r\nN956AK    1649 KPDXKBURXX011126230019\r\n2177"); r.Kind == KindOps {
+		t.Errorf("an unknown code without the report's own marker was read: %q", r.Summary)
+	}
+}

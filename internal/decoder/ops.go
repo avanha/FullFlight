@@ -186,7 +186,7 @@ func parseOps(label, text string) (opsParsed, bool) {
 		if p, ok := parseSingaporeReport(text); ok {
 			return p, true
 		}
-		for _, parse := range []func(string) (opsParsed, bool){parseABS, parseAlaskaTakeoff, parseAMDAR} {
+		for _, parse := range []func(string) (opsParsed, bool){parseABS, parseAlaskaPhase, parseAMDAR} {
 			if p, ok := parse(text); ok {
 				return p, true
 			}

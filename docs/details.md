@@ -1048,7 +1048,10 @@ times in them join the evidence for a flight's route and departure.
   with `/OUT 1744/OFF 1804/…/ETA 2004` (left the gate, wheels up, ETA), `ONRP` (`/ON`), `INRANG` (a new ETA near the destination)
   and `FAROUT` (pushback). Door, cargo and acknowledgement messages on the label are left undecoded. On `H1`: the takeoff report
   (`N956AK 21388KBURKSEATO311026180429`, the takeoff to the second, which becomes the flight's departure), the performance report
-  (`APM`, read as United's is, behind a line holding a message number) and the `ABS` position report, a cousin of `EB` whose fields
+  (`APM`, read as United's is, behind a line holding a message number) and the phase reports sent with it (`CL`, `ER`, `DC`, `AP`
+  as well as `TO`: climb, cruise, descent and approach, 737s of United send them too, `N17362 1951684KFLLKLAXCL301026190415`; `PO`, `SD`, `IC`,
+  `TA` and `ES` are named by their code, as what they stand for is not known). Only the first block, with the flight, route, phase and time, is
+  read: its numbers, and the blocks that follow it (tables of numbers, most of what these aircraft send that is still unread), are not read. The `ABS` position report, a cousin of `EB` whose fields
   are wider: latitude and longitude in thousandths of a degree, the time, a six digit altitude, the temperature and the wind. The
   flight is "AS" and its number; only the performance report spells the callsign. A later block of a long `ABS` message has no
   header and is not read. Positions agree with ADS-B to the minute. The `ABS` report is not Alaska's alone (United and WestJet send the same
