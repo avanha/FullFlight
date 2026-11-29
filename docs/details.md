@@ -975,7 +975,7 @@ times in them join the evidence for a flight's route and departure.
   columns: tail, month, day, year and time, then latitude, longitude, altitude, total and static temperature, wind, and later the route and the
   Mach number. Checked against the times received and the track. Blanks stand for zeros.
 - **Wind in the decoded text.** Whenever a decoder reads a wind (and temperature) from a message, the decoded text says it ("Wind 278°/32 kt,
-  temperature -48°C"), whether or not the decoder wrote it out itself; the map's wind barb is drawn from the same values.
+  temperature -48°C"), whether or not the decoder wrote it out itself; the map's wind barb is drawn from the same values. No summary carries the wind or temperature (REP081's did, and no longer does): the one-line summary is where the aircraft is and what the report is, and the weather is in the text, in the hover as its own line and in the barb.
 - **Aircraft condition monitoring reports** (label `H1`, Air France, KLM, LATAM, China Cargo, EVA Air, United and Air Canada:
   `ACM01ACM211BSF-GSQL  AFR98E  LFPGKIAH131126  67TR120825…`): the header gives the report number, the registration, the flight, the
   route, the date and the time of the event, and so counts as a route report: `KLM condition monitoring report 211 KLM809

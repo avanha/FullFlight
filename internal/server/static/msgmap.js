@@ -27,12 +27,6 @@ const cssDash = d => !d ? 'solid' : d.split(' ')[0] <= 2 && d.split(' ').length 
 const legendGlyph = (src, hollow) => `<span class="lg" style="color:${src.color};--w:${src.weight}px;--dash:${cssDash(src.dash)}"><i class="st"></i><i class="dot${hollow ? ' hollow' : ''}"></i><i class="st"></i></span>`;
 
 // Tooltip content as DOM nodes: message text comes off the radio and must never be parsed as HTML.
-// A REP081 summary already carries the weather ("REP081 VHHH\u2192YSSY 12.345N 150.000E FL380, OAT -52.0\u00b0C, wind
-// 270\u00b0/80kt"): in a hover it is broken at the OAT, and the weather line is not repeated underneath.
-function hoverSummary(m) {
-  const i = m.summary.indexOf(', OAT ');
-  return i < 0 ? {lines: [m.summary], hasWx: false} : {lines: [m.summary.slice(0, i), m.summary.slice(i + 2)], hasWx: true};
-}
 function wxLine(m) {
   const w = m.wx;
   if (!w) return '';
@@ -93,8 +87,7 @@ function messageDot(m, at, faded) {
     opacity: faded ? .4 : 1,
     fillOpacity: m.time_unverified ? .2 : faded ? .3 : .8, dashArray: m.time_unverified ? '2 2' : null,
   });
-  const hs = hoverSummary(m);
-  mk.bindTooltip(tip(...hs.lines, fmtAgo(m.pos_t || m.t), motionLine(m), hs.hasWx ? '' : wxLine(m), m.suspect ? '\u26a0 ' + m.suspect : '', m.time_unverified ? '\u23f1 time unverified' : ''));
+  mk.bindTooltip(tip(m.summary, fmtAgo(m.pos_t || m.t), motionLine(m), wxLine(m), m.suspect ? '\u26a0 ' + m.suspect : '', m.time_unverified ? '\u23f1 time unverified' : ''));
   return mk;
 }
 // The wind barb for a report that gives the wind's direction and speed, centred on `at`; null when it gives none. Not clickable.

@@ -261,8 +261,7 @@ func summarize(r Result) string {
 		return "CPDLC message"
 	case KindMIAM:
 		if rep, ok := r.Fields["rep081"].(REP081Report); ok {
-			s := fmt.Sprintf("REP081 %s→%s %s FL%03d, OAT %.1f°C, wind %03d°/%dkt",
-				rep.Origin, rep.Dest, latlon(rep.Lat, rep.Lon), rep.AltFt/100, rep.TempC, rep.WindDirDeg, rep.WindKt)
+			s := fmt.Sprintf("REP081 %s→%s %s FL%03d", rep.Origin, rep.Dest, latlon(rep.Lat, rep.Lon), rep.AltFt/100) // (the wind and temperature are in the text, as for every report)
 			if n := len(rep.Samples); n > 1 {
 				s += fmt.Sprintf(" (newest of %d fixes over %d s)", n, rep.Samples[n-1].SecsInMonth-rep.Samples[0].SecsInMonth)
 			}

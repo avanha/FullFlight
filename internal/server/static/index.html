@@ -2124,7 +2124,7 @@ async function showTrack(w, focus) {
   } else if (cur) {
     const m = cur.ref;
     placePlane(m.lat, m.lon, m.trk, cur.t, !!w.landing)
-      .bindTooltip(tip(`${aircraftName(w, null, false)}: last report`, ...flightLines(w), ...hoverSummary(m).lines, fmtAgo(m.pos_t || m.t), motionLine(m), hoverSummary(m).hasWx ? '' : wxLine(m), 'no newer ADS-B', fixNote(w, Date.now() - cur.t)))
+      .bindTooltip(tip(`${aircraftName(w, null, false)}: last report`, ...flightLines(w), m.summary, fmtAgo(m.pos_t || m.t), motionLine(m), wxLine(m), 'no newer ADS-B', fixNote(w, Date.now() - cur.t)))
       .on('click', () => pickMessage(m.id));
   }
 

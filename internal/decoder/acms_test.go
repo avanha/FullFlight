@@ -104,3 +104,21 @@ func TestRep239PositionReport(t *testing.T) {
 		t.Errorf("%v %+v %+v", r.Kind, r.Pos, r.Wx)
 	}
 }
+
+// No summary carries the wind and temperature of a position report: they are in its decoded text (REP081's did, SkyWest's and the others' did not).
+func TestSummariesLeaveTheWindToTheText(t *testing.T) {
+	f, _ := load(t, "rep081_handoff")
+	r, _ := Decode(Message{Label: f.Label, Text: f.Text})
+	if !strings.HasPrefix(r.Summary, "REP081 VHHH→YSSY") || strings.Contains(r.Summary, "wind") || strings.Contains(r.Summary, "OAT") {
+		t.Errorf("summary %q", r.Summary)
+	}
+	if !strings.Contains(r.Text, "ind ") {
+		t.Errorf("text %q", r.Text)
+	}
+	for _, text := range []string{"P,E,2026-11-29 04:18:54,6940,70323,N 34.139 W 116.865,35047,277,044,-50,447,403,691,0509,"} {
+		r, _ := Decode(Message{Label: "32", Text: text})
+		if r.Wx == nil || strings.Contains(r.Summary, "wind") || !strings.Contains(r.Text, "wind 277°/44kt") {
+			t.Errorf("%q: %q / %q", text, r.Summary, r.Text)
+		}
+	}
+}

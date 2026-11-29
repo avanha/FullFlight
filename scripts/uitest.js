@@ -627,12 +627,11 @@ highlightGroup = null;
   assert.ok(dotTip.includes('wind 12kt') && !dotTip.some(l => /track|°C/.test(l)), 'only what is known: ' + dotTip);
   r = await draw([], [{...wxmsg, wx: undefined, gs: undefined, trk: undefined}], false);
   assert.strictEqual(lines(r.circles.find(c => c.o.radius === 4).tooltip).length, 2, 'summary and time only when there is nothing else');
-  // a REP081 summary carries the weather itself: broken at the OAT, and not repeated as a weather line
-  r = await draw([], [{...wxmsg, kind: 'miam', summary: 'REP081 VHHH\u2192YSSY 12.345N 150.000E FL380, OAT -52.0\u00b0C, wind 270\u00b0/80kt', wx: {dir: 270, kt: 80, temp_c: -52}}], false);
+  // a REP081's summary is the position and level only, as every report's is: the weather is the line under it
+  r = await draw([], [{...wxmsg, kind: 'miam', summary: 'REP081 VHHH\u2192YSSY 12.345N 150.000E FL380', wx: {dir: 270, kt: 80, temp_c: -52}}], false);
   dotTip = lines(r.circles.find(c => c.o.radius === 4).tooltip);
   assert.strictEqual(dotTip[0], 'REP081 VHHH\u2192YSSY 12.345N 150.000E FL380', 'the position and level on the first line: ' + dotTip);
-  assert.strictEqual(dotTip[1], 'OAT -52.0\u00b0C, wind 270\u00b0/80kt', 'then the weather, once: ' + dotTip);
-  assert.ok(!dotTip.some(l => l.startsWith('wind ')), 'no second, decoded wind line: ' + dotTip);
+  assert.strictEqual(dotTip.filter(l => l === 'wind 270\u00b0/80kt \u00b7 -52\u00b0C').length, 1, 'and the weather, once: ' + dotTip);
 
   // ===== 8m. waypoints named in CPDLC reports ====================================================
   const wp = (name, exact, role = 'next', extra = {}) => ({name, role, lat: 5 + name.length, lon: 120, exact, source: exact ? 'database' : 'projected', how: exact ? 'from nav db (2013 src)' : 'estimated: 61 nm ahead on track 122° at 520 kt, by its ETA', t: '2026-10-30T18:55:00Z', ...extra});
