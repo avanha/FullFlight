@@ -750,7 +750,7 @@ a second for 70 MB). The counts start from the day this feature was installed; t
 
 ## Heard by your own station
 
-If you run a receiving station that feeds airframes.io, `/heard.html` (hamburger menu, "Heard by my station") shows what it is hearing:
+If you run a receiving station that feeds airframes.io, `/heard.html` (hamburger menu, "My station") shows what it is hearing:
 the aircraft its messages came from in the last 5, 10, 15 or 30 minutes (15 to begin with), drawn on the map where we know where each
 is, and every one listed at the left. It is laid out as the map page is: the **airframes** in a column on the left, and under them the
 **messages** of the one chosen (each folds away from its heading), the map beside them. It is off until the config names the station:

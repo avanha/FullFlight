@@ -110,7 +110,7 @@ function copyable(text) {
 // The map is the home page; every other page is in this list, which is what the map page's menu and every page's links are made from.
 const PAGES = [
   {id: 'airframes', href: '/airframes.html', label: 'Airframes', title: 'Every aircraft we know of, with your notes'},
-  {id: 'heard', href: '/heard.html', label: 'Heard by my station', short: 'Heard', title: 'The aircraft your own receiving station has heard in the last few minutes, and where they are (needs station: in config.yaml)'},
+  {id: 'heard', href: '/heard.html', label: 'My station', short: 'Heard', title: 'The aircraft your own receiving station has heard in the last few minutes, and where they are (needs station: in config.yaml)'},
   {id: 'stations', href: '/stations.html', label: 'Stations', title: 'The receiving stations our messages came through: where they are, and how late they deliver'},
   {id: 'stats', href: '/stats.html', label: 'Stats', title: 'What we hold, how many requests we have made to other services, and how big things are'},
   {id: 'backfill', href: '/backfill.html', label: 'Backfill history…', short: 'Backfill', title: "Fill in an aircraft's track from before we followed it, from adsb.lol's daily archives"},
