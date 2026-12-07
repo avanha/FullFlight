@@ -119,7 +119,10 @@ func (s *Server) plans(w http.ResponseWriter, r *http.Request) {
 				out[k].T, out[k].ID = at, m.ID
 				continue
 			}
-			detail := fmt.Sprintf("runway %s, %s", c.Runway, c.SID)
+			detail := c.SID
+			if c.Runway != "" {
+				detail = fmt.Sprintf("runway %s, %s", c.Runway, c.SID)
+			}
 			if c.Transition != "" {
 				detail += " (" + c.Transition + ")"
 			}

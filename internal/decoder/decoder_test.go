@@ -1534,6 +1534,32 @@ func TestPreDepartureClearance(t *testing.T) {
 	}
 }
 
+// Cathay's clearance has an AGM header, no runway, and the procedure's code after DEP:. Real message (B-LRM, Melbourne to Hong Kong).
+func TestCathayPreDepartureClearance(t *testing.T) {
+	r, err := Decode(Message{Label: "C1", Text: ".HKGASCX 062056\r\n\tAGM\r\n\tAN B-LRM/FI CX0134/GL XXA/MA 685I\r\n\t-  1PDC 062056\r\n\tCPA134 A359 YMML 2140\r\n\tCLEARED TO VHHH VIA\r\n\tKEPPA THREE DEP: KEPPA3\r\n\tROUTE:KEPPA H336 NATYA DCT 30S141E DCT MENIG DCT 2507S13838E 1950S13625E\r\n\t1655S13509E 1547S13439E 1056S13230E DCT GUTEV R340 AMN A461 TANAL A461 ZAM T\r\n\tCLIMB VIA SID TO: 5000\r\n\tDEP FREQ: 118.900\r\n\tSQUAWK 1534\r\n\t\r\n\t\r\n"})
+	c, _ := r.Fields["pdc"].(DepartureClearance)
+	if err != nil || r.Kind != KindPDC || r.Identity.Callsign != "CPA134" || r.Identity.Tail != "B-LRM" {
+		t.Fatalf("%v %v %+v %+v", err, r.Kind, r.Identity, c)
+	}
+	if c.Day != "06" || c.Time != "20:56" || c.Type != "A359" || c.Origin != "YMML" || c.Dest != "VHHH" || c.Runway != "" || c.SID != "KEPPA3" ||
+		c.ClimbTo != 5000 || c.DepFreq != "118.900" || c.Squawk != "1534" {
+		t.Errorf("%+v", c)
+	}
+	var names []string
+	for _, f := range c.Route.Fixes {
+		names = append(names, f.Name+f.Via)
+	}
+	if got := strings.Join(names, " "); got != "KEPPA NATYAH336 30S141E MENIG 2507S13838E 1950S13625E 1655S13509E 1547S13439E 1056S13230E GUTEV AMNR340 TANALA461 ZAMA461" {
+		t.Errorf("route %q", got)
+	}
+	if f := c.Route.Fixes[2]; !f.HasPos || f.Lat != -30 || f.Lon != 141 {
+		t.Errorf("30S141E is a whole-degree point: %+v", f)
+	}
+	if !strings.HasPrefix(r.Summary, "Pre-departure clearance CPA134 YMML → VHHH: KEPPA3, KEPPA NATYA") {
+		t.Errorf("summary %q", r.Summary)
+	}
+}
+
 // A380 maintenance reports come as plain text; the A350 sends the same sort as XML with several entries. Real messages.
 func TestMaintenanceReports(t *testing.T) {
 	r, err := Decode(Message{Label: "H1", Text: "A380000150,1,1,TB000000;REP212,81;H0121281601205624.VH-OQG10061126231337020;H02YSSY FAORQFA63     S0586S0785T900200101;H03PARK BRAKE ACTIVATED RIGHT BLG                                    ;:"})

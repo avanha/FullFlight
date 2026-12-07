@@ -31,6 +31,7 @@ type DepartureClearance struct {
 	Day         string           `json:"day,omitempty"`  // of the month it was issued, "01"
 	Time        string           `json:"time,omitempty"` // and the time of day, "21:48"
 	Callsign    string           `json:"callsign,omitempty"`
+	Tail        string           `json:"tail,omitempty"` // when the message names it (Cathay's does)
 	Type        string           `json:"type,omitempty"`
 	Origin      string           `json:"origin,omitempty"`
 	Departure   string           `json:"departure,omitempty"` // the departure time, "2230"
@@ -48,6 +49,8 @@ type DepartureClearance struct {
 
 var (
 	pdcRe = regexp.MustCompile(`^(?:\.\S+ )?~1 PDC UPLINK PDC (\d{2})(\d{2})(\d{2}) ([A-Z0-9]+) ([A-Z0-9]+) ([A-Z]{4}) (\d{4}) CLEARED TO ([A-Z]{4}) VIA (.+?) ROUTE: ?(.+?) CLIMB VIA SID TO: (\d+) DEP FREQ: ([\d.]+) SQUAWK (\d{4})(.*)$`)
+	// Cathay's: an AGM header naming the tail, then the same lines, with no runway and the procedure's code after DEP:
+	cxPdcRe = regexp.MustCompile(`^(?:\.\S+ \d{6} )?AGM AN ([A-Z0-9-]+)/FI \S+/GL \S+/MA \S+ - 1PDC (\d{2})(\d{2})(\d{2}) ([A-Z0-9]+) ([A-Z0-9]+) ([A-Z]{4}) (\d{4}) CLEARED TO ([A-Z]{4}) VIA (.+?) DEP: ?([A-Z0-9]+) ROUTE: ?(.+?) CLIMB VIA SID TO: (\d+) DEP FREQ: ([\d.]+) SQUAWK (\d{4})(.*)$`)
 	// the reply: the header with a slash before the ~
 	pdcAckRe = regexp.MustCompile(`^(?:\.\S+ )?/~1 PDC UPLINK$`)
 	pdcSIDRe = regexp.MustCompile(`^(\d{2}[LRC]?) (.+?) DEP:?(?: ([A-Z0-9]+?)(:TRAN)?)?$`)
@@ -58,6 +61,15 @@ func parsePDC(text string) (DepartureClearance, bool) {
 	flat := strings.Join(strings.Fields(strings.TrimSpace(text)), " ")
 	if pdcAckRe.MatchString(flat) {
 		return DepartureClearance{Acknowledge: true}, true
+	}
+	if m := cxPdcRe.FindStringSubmatch(flat); m != nil {
+		if atoi(m[3]) > 23 || atoi(m[4]) > 59 || atoi(m[2]) < 1 || atoi(m[2]) > 31 {
+			return DepartureClearance{}, false
+		}
+		c := DepartureClearance{Tail: m[1], Day: m[2], Time: m[3] + ":" + m[4], Callsign: m[5], Type: m[6], Origin: m[7], Departure: m[8], Dest: m[9],
+			SID: m[11], ClimbTo: atoi(m[13]), DepFreq: m[14], Squawk: m[15], Remark: strings.TrimSpace(m[16])}
+		c.Route = pdcRoute(c, m[12])
+		return c, c.Route != nil
 	}
 	m := pdcRe.FindStringSubmatch(flat)
 	if m == nil {
@@ -77,9 +89,15 @@ func parsePDC(text string) (DepartureClearance, bool) {
 		return DepartureClearance{}, false
 	}
 	c.Remark = strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(m[14]), ".."))
+	c.Route = pdcRoute(c, m[10])
+	return c, c.Route != nil
+}
+
+// pdcRoute reads the airways and fixes of a clearance's route, a lone T at the end left off.
+func pdcRoute(c DepartureClearance, route string) *flightplan.Plan {
 	plan := &flightplan.Plan{Callsign: c.Callsign, From: c.Origin}
 	via := ""
-	for _, tok := range strings.Fields(strings.TrimSuffix(" "+m[10], " T")) {
+	for _, tok := range strings.Fields(strings.TrimSuffix(" "+route, " T")) {
 		switch {
 		case tok == "DCT":
 			via = ""
@@ -92,17 +110,20 @@ func parsePDC(text string) (DepartureClearance, bool) {
 		}
 	}
 	if len(plan.Fixes) == 0 {
-		return DepartureClearance{}, false
+		return nil
 	}
-	c.Route = plan
-	return c, true
+	return plan
 }
 
 func (c DepartureClearance) summary() string {
 	if c.Acknowledge {
 		return "Reply to the pre-departure clearance"
 	}
-	s := fmt.Sprintf("Pre-departure clearance %s %s → %s: runway %s, %s", c.Callsign, c.Origin, c.Dest, c.Runway, c.SID)
+	s := fmt.Sprintf("Pre-departure clearance %s %s → %s: ", c.Callsign, c.Origin, c.Dest)
+	if c.Runway != "" { // (Cathay's does not say)
+		s += "runway " + c.Runway + ", "
+	}
+	s += c.SID
 	if c.Transition != "" {
 		s += " (" + c.Transition + ")"
 	}
@@ -133,6 +154,7 @@ func decodePDC(m Message) (Result, bool) {
 		id := callsignIdentity(c.Callsign)
 		r.Identity.Callsign, r.Identity.Flight = id.Callsign, id.Flight
 	}
+	r.Identity.Tail = c.Tail
 	r.Summary = c.summary()
 	r.Text = r.Summary
 	return r, true

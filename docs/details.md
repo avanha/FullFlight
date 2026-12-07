@@ -689,7 +689,7 @@ minutes. `/api/track`, `/api/messages` and `/api/plan` take `until` (RFC 3339) b
 
 Every message came to us through a receiving station: a volunteer's VHF or HF receiver, or one of airframes.io's satellite
 receivers. `/stations.html`, from the hamburger menu, lists the ones ours came through (about two hundred) with what they carry
-and how late it arrives, beside a map of where they are.
+and how late it arrives, beside a map of where they are. Each station has a **live** link to the Heard page for it (below).
 
 For each station: its name, country and nearest airport, the link and decoder (VHF VDL2 by dumpvdl2, ACARS by acarsdec, Inmarsat
 by jaero, ...), how many of our messages came through it for how many aircraft, and when we last heard from it. Then its
@@ -759,6 +759,13 @@ is, and every one listed at the left. It is laid out as the map page is: the **a
       ident: OV-KEIK-VDL     # its name on airframes.io; or id: 237407385 (its number), which skips one lookup
       minutes: 15            # the window the page opens with
       refresh: 30s           # least time between fetches while the page is open (at least 15s)
+
+Any other station can be looked at the same way: `/heard.html?station=NAME` (the name as the Stations page has it, which the **live** link
+there uses), so that a refresh or a copied link keeps it. It needs no `station:` in the config. The other station is read only while
+someone has the page open (the page asks every thirty seconds, and not from a tab nobody is looking at): airframes.io is asked for its
+newest messages as it is for yours but no oftener than once a minute (yours is at `refresh`), and the aircraft's positions from the ADS-B sources. At most four other stations are held at once; one
+is let go after fifteen minutes with no page open on it, and a fifth is refused until then. The page says "the station" for these, and keeps its
+own copy of what was last shown for each.
 
 **Where the messages come from.** `GET /v1/messages?station_ids=<number>` on airframes.io, which is the only name it filters on
 (`station`, `stationId`, `station_id`, `stationIdent` and `ident` are ignored and return every station's messages). The number comes
@@ -1155,7 +1162,11 @@ with the runway, procedure, climb, departure frequency, squawk and remark in the
 It is not the flight's plan, and the plan stays the route that is projected along. A clearance counts from the day and time it was
 issued, not from when a station delivered it (one reached us three days late). The navigation database is from 2013, so a newer
 fix may be missing, or share its name with an older one far away: a named point that sends the route more than 300 nm out of its
-way and back is left off and listed as not placed. Stored messages show it after `fullflight -redecode`. Read from six clearances.
+way and back is left off and listed as not placed. Stored messages show it after `fullflight -redecode`. Read from six Qantas clearances.
+
+Cathay Pacific's clearance (label C1, `.HKGASCX 062056 / AGM / AN B-LRM/FI CX0134/... / - 1PDC 062056 / CPA134 A359 YMML 2140 / CLEARED TO VHHH VIA ...`)
+is read into the same thing: it names the tail, gives no runway, and the procedure is the code after `DEP:`. Whole-degree points (`30S141E`) are
+placed like the others. Read from one complete clearance; a second (Perth) arrived cut short and is not decoded.
 
 ## FMS plan reports
 
