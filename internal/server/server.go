@@ -40,11 +40,13 @@ type Server struct {
 	Username     string
 	Password     string // empty disables auth (config only allows that on loopback)
 	Now          func() time.Time
-	Backfill     *history.Manager // nil when backfill is off in the config
-	StationList  StationSource    // airframes.io's list of receiving stations; nil if there is none
-	Tiles        *tilecache.Cache // serves OpenStreetMap tiles from disk; nil sends the browser to OSM itself
-	Heard        HeardSource      // your own station's heard aircraft; nil when no station is set up
-	HeardMinutes int              // the window the Heard page opens with
+	Backfill     *history.Manager                        // nil when backfill is off in the config
+	StationList  StationSource                           // airframes.io's list of receiving stations; nil if there is none
+	Tiles        *tilecache.Cache                        // serves OpenStreetMap tiles from disk; nil sends the browser to OSM itself
+	Heard        HeardSource                             // your own station's heard aircraft; nil when no station is set up
+	HeardMinutes int                                     // the window the Heard page opens with
+	HeardIdent   string                                  // the name of your own station
+	HeardOthers  func(ident string) (HeardSource, error) // the tracker of another station the Heard page is asked about (?station=); nil: none
 
 	WeatherDir       string // where recorded radar tiles are kept; empty serves none
 	WeatherRecording bool   // the recorder is on

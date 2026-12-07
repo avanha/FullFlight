@@ -2567,3 +2567,54 @@ func TestHeardMessagesOfOneAircraft(t *testing.T) {
 		t.Errorf("a bad address: %d", code)
 	}
 }
+
+// ?station= names another station: it is followed through HeardOthers, your own is still answered from Heard (named or not), and a name that
+// is not one, or one too many, is refused.
+func TestTheHeardPageCanFollowAnotherStation(t *testing.T) {
+	st, _ := store.Open(":memory:")
+	defer st.Close()
+	clock := time.Date(2026, 11, 26, 16, 0, 0, 0, time.UTC)
+	mine := &fakeHeard{snap: heard.Snapshot{Station: heard.Station{Ident: "OV-MINE", ID: 1}, Minutes: 15}}
+	other := &fakeHeard{snap: heard.Snapshot{Station: heard.Station{Ident: "OV-OTHER", ID: 2}, Minutes: 15}}
+	var asked []string
+	srv := &Server{Store: st, Now: func() time.Time { return clock }, Heard: mine, HeardIdent: "OV-MINE", HeardMinutes: 15,
+		HeardOthers: func(ident string) (HeardSource, error) {
+			asked = append(asked, ident)
+			if ident == "FULL" {
+				return nil, errors.New("4 other stations are being followed already")
+			}
+			return other, nil
+		}}
+	ts := httptest.NewServer(srv.Handler())
+	defer ts.Close()
+	ident := func(url string) (int, string) {
+		code, body := do(t, "GET", ts.URL+url, "")
+		var o struct{ Station struct{ Ident string } }
+		json.Unmarshal([]byte(body), &o)
+		return code, o.Station.Ident
+	}
+	for url, want := range map[string]string{"/api/heard": "OV-MINE", "/api/heard?station=ov-mine": "OV-MINE", "/api/heard?station=OV-OTHER": "OV-OTHER"} {
+		if code, got := ident(url); code != 200 || got != want {
+			t.Errorf("%s: %d %q, want %q", url, code, got, want)
+		}
+	}
+	if len(asked) != 1 || asked[0] != "OV-OTHER" {
+		t.Errorf("the pool was asked for %v: your own is not one of its stations", asked)
+	}
+	if code, _ := ident("/api/heard/A81A4C/messages?station=OV-OTHER"); code != 200 {
+		t.Errorf("the messages of the other station: %d", code)
+	}
+	for url, want := range map[string]int{"/api/heard?station=a%20b": 400, "/api/heard?station=FULL": 503} {
+		if code, _ := ident(url); code != want {
+			t.Errorf("%s: %d, want %d", url, code, want)
+		}
+	}
+	// with no station of your own the others still work, and your own is said not to be there
+	srv.Heard, srv.HeardIdent = nil, ""
+	if code, got := ident("/api/heard?station=OV-OTHER"); code != 200 || got != "OV-OTHER" {
+		t.Errorf("no station of your own, another asked for: %d %q", code, got)
+	}
+	if code, _ := ident("/api/heard"); code != 404 {
+		t.Errorf("no station of your own, none asked for: %d", code)
+	}
+}

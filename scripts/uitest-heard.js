@@ -74,7 +74,7 @@ function newWorld(setup) {
   if (setup) setup(w);
   const ctx = {document: w.document, fetch: (...a) => w.fetch(...a), L, console, Date, Math, Set, Map, JSON, Object, String, Number, Promise, Array,
     setInterval: (f, ms) => { w.intervals.push([f, ms]); return w.intervals.length; }, clearInterval: id => w.cleared.push(id),
-    setTimeout: (f, ms) => { w.timers.push([f, ms]); return w.timers.length; }, clearTimeout: id => { if (id) w.timers[id - 1] = null; }, ...(w.ls ? {localStorage: w.ls} : {})};
+    setTimeout: (f, ms) => { w.timers.push([f, ms]); return w.timers.length; }, clearTimeout: id => { if (id) w.timers[id - 1] = null; }, ...(w.ls ? {localStorage: w.ls} : {}), ...(w.location ? {location: w.location} : {})};
   vm.createContext(ctx);
   vm.runInContext(src, ctx);
   w.ctx = ctx;
@@ -199,7 +199,7 @@ const btn = (w, id, label) => all(q(w, id)).find(e => e.tag === 'button' && (lab
   assert.ok(text(q(w, '#empty')).includes('Fetching what the station heard'), text(q(w, '#empty')));
   // before the first answer there is something to say
   w = newWorld(x => { x.hang = true; }); await w.settle();
-  assert.ok(q(w, '#busy').hidden === false && q(w, '#busytext').textContent.startsWith('Loading what your station heard'));
+  assert.ok(q(w, '#busy').hidden === false && q(w, '#busytext').textContent.startsWith('Loading what the station heard'));
 
   // 1c. what was shown last time is shown at once when the page is opened again, while the server is asked
   const ls = {data: {}, getItem(k) { return k in this.data ? this.data[k] : null; }, setItem(k, v) { this.data[k] = v; }, removeItem(k) { delete this.data[k]; }};
@@ -365,4 +365,17 @@ const btn = (w, id, label) => all(q(w, id)).find(e => e.tag === 'button' && (lab
   assert.ok(q(w, '#err').textContent.includes('Could not watch N621DN'), q(w, '#err').textContent);
 
   console.log('heard page checks passed');
+
+  // another station, named in the address: every request carries it (so a refresh keeps it), the cache is its own, and there is a way back
+  w = newWorld(x => { x.location = {search: '?station=OV-OTHER%201'}; }); await w.settle();
+  assert.deepStrictEqual(w.calls[0], ['GET', '/api/heard?station=OV-OTHER%201', undefined]);
+  assert.strictEqual(w.intervals[0][1], 30000, 'another station is asked about less often than your own');
+  assert.ok(all(q(w, '#pagenav')).some(e => e.tag === 'a' && e.href === '/stations.html'), 'a link back to the stations');
+  q(w, '#minutes').value = '5'; await q(w, '#minutes').onchange(); await w.settle();
+  assert.deepStrictEqual(w.calls.at(-1), ['GET', '/api/heard?minutes=5&station=OV-OTHER%201', undefined]);
+  rowsOf(w, '#list')[0].onclick(); await w.settle();
+  assert.deepStrictEqual(w.calls.at(-1), ['GET', '/api/heard/A81A4C/messages?station=OV-OTHER%201', undefined]);
+  await btn(w, '#msgcontrols', /Every station/).onclick(); await w.settle();
+  assert.deepStrictEqual(w.calls.at(-1), ['GET', '/api/heard/A81A4C/messages?all=1&station=OV-OTHER%201', undefined]);
+  assert.ok(tl(w.markers.find(m => m.kind === 'circle' && /station/.test(m.tip ? tl(m).join(' ') : ''))).join(' ').includes('the station'), 'it is not called yours');
 })().catch(e => { console.error('FAILED:', e.message); if (process.env.UITEST_STACK) console.error(e.stack.split('\n').filter(l => l.includes('uitest-heard.js')).slice(0, 3).join('\n')); process.exit(1); });

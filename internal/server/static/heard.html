@@ -64,11 +64,21 @@
 <script src="msgmap.js"></script>
 <script>
 // ---- the heard page --------------------------------------------------------------------
-// The aircraft your own station has heard in the last few minutes, laid out as the map page is: the airframes in a column on the left and,
+// The aircraft your own station (or, with ?station=NAME in the address, another one, as the Stations page links) has heard in the last few minutes, laid out as the map page is: the airframes in a column on the left and,
 // under them, the messages of the one chosen (the (i) on a message opens how it was received, on the right). The map shows each aircraft
 // where it is now, every position a message gave your station (drawn as the map page draws that message: its colour, its wind barb, the diamond of an ATIS request), and the track through them.
 mountNav();
-const POLL_MS = 20000;
+// The station asked for in the address, so that a refresh and a link keep it; none is your own.
+const STATION = (() => {
+  const m = typeof location !== 'undefined' && /[?&]station=([^&]*)/.exec(location.search || '');
+  return m ? decodeURIComponent(m[1].replace(/\+/g, ' ')).trim() : '';
+})();
+function heardApi(path, params = []) {
+  const q = [...params, ...(STATION ? ['station=' + encodeURIComponent(STATION)] : [])].join('&');
+  return '/api/heard' + path + (q ? '?' + q : '');
+}
+if (STATION) { const back = el('a', '', '\u2190 Stations'); back.href = '/stations.html'; back.title = 'The receiving stations'; $('#pagenav').append(back); }
+const POLL_MS = STATION ? 30000 : 20000;   // (another station is read less often)
 let data = null, minutes = null, picked = false, sel = null, selMsg = null, msgs = [], allMode = false, fitted = false, timer = null, loading = false;
 let busyTimer = null, bringIntoView = false;
 let map = null, planes = null, ring = null, windGroup = null, atisGroup = null, wptGroup = null, stationMark = null;
@@ -158,7 +168,7 @@ function drawMap() {
   const st = data.station;
   if (st && st.lat != null && st.lon != null) {
     L.circleMarker([st.lat, st.lon], {radius: 6, color: '#7c3aed', weight: 2, fillColor: '#fff', fillOpacity: 1}).addTo(planes)
-      .bindTooltip(tip(st.ident, 'your station' + (st.airport ? ' near ' + st.airport : '')));
+      .bindTooltip(tip(st.ident, (STATION ? 'the station' : 'your station') + (st.airport ? ' near ' + st.airport : '')));
     pts.push([st.lat, st.lon]);
   }
   for (const a of data.aircraft) {
@@ -304,7 +314,7 @@ function drawMsgs() {
     return;
   }
   const all = el('button', '', allMode ? 'Only this station’s' : 'Every station’s, last 24h');
-  all.title = 'Ask airframes.io for what every station heard from this aircraft, not only yours (one request)';
+  all.title = 'Ask airframes.io for what every station heard from this aircraft, not only this station\u2019s (one request)';
   all.onclick = async () => { allMode = !allMode; await loadMessages(); };
   const bar = el('p', 'hint');
   bar.append(el('b', '', a ? name(a) + (flightText(a) ? ' \u00b7 ' + flightText(a) : '') : sel));
@@ -324,7 +334,7 @@ async function loadMessages() {
   if (!sel) return;
   const want = sel;
   try {
-    const j = await api(`/api/heard/${sel}/messages${allMode ? '?all=1' : ''}`);
+    const j = await api(heardApi(`/${sel}/messages`, allMode ? ['all=1'] : []));
     if (want !== sel) return;   // another aircraft was chosen meanwhile
     msgs = j;
     $('#err').textContent = '';
@@ -361,7 +371,7 @@ function render() {
 
 // What the page last showed is kept in the browser, and drawn at once when the page is opened again, while the server is asked for what is
 // new: it takes a while to fetch a busy station's messages, and the old view is a better thing to look at than a blank map.
-const CACHE = 'heard:last';
+const CACHE = 'heard:last' + (STATION ? ':' + STATION.toUpperCase() : '');
 function saveCache() {
   try {
     const text = JSON.stringify({at: Date.now(), minutes, picked, data});
@@ -387,7 +397,7 @@ async function load() {
   loading = true;
   clearTimeout(busyTimer);
   try {
-    const j = await api(`/api/heard${minutes ? '?minutes=' + minutes : ''}`);
+    const j = await api(heardApi('', minutes ? ['minutes=' + minutes] : []));
     data = j;
     if (!picked) minutes = j.minutes;
     $('#err').textContent = '';
@@ -415,7 +425,7 @@ if (cached) {
   render();
   setBusy(`Showing what was heard ${ago(cached.at)}, updating\u2026`);
 } else {
-  setBusy('Loading what your station heard\u2026');
+  setBusy('Loading what the station heard\u2026');
 }
 $('#minutes').onchange = () => { minutes = Number($('#minutes').value); picked = true; load(); };
 load();

@@ -17,6 +17,7 @@
   #divider:hover, #divider:focus, #divider.drag { background: #b9c3d6; outline: none; }
   th { position: sticky; top: 0; background: #fff; }   /* (it stays in view as the table scrolls) */
   tr { cursor: pointer; }
+  a.live { font-size: 11px; margin-left: 4px; }
   tr:hover td { background: #f6f8fc; }
   tr.sel td { background: #fffbe6; }
   .chip.late { background: #c0392b; } .chip.sometimes { background: #d98a00; } .chip.prompt { background: #2b8a3e; } .chip.unknown { background: #8a8f98; }
@@ -155,6 +156,11 @@ function drawRows(list) {
       } else {
         td.textContent = text(s);
         if (key === 'ident' && s.lat == null) { const n = document.createElement('small'); n.textContent = s.known ? 'no position' : 'position not fetched'; td.append(n); }
+        if (key === 'ident') {   // the Heard page for this station: what it is hearing now
+          const a = el('a', 'live', 'live'); a.href = '/heard.html?station=' + encodeURIComponent(s.ident);
+          a.title = `The aircraft ${s.ident} is hearing now, and where they are`; a.onclick = e => e.stopPropagation();
+          td.append(a);
+        }
         if (key === 'where' && s.fuzzed) td.title = 'approximate: the station asked airframes.io to blur its position';
       }
       tr.append(td);

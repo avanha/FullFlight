@@ -207,6 +207,10 @@ const names = w => rows(w).map(tr => tr.children[0].textContent);
   assert.strictEqual(strip[0].textContent, 'SK-KLAX-VDLM2, by kind of message: ');
   assert.deepStrictEqual(strip.slice(1, 3).map(c => c.className), ['k prompt', 'k late']);
   assert.ok(/not the station alone/.test(strip[3].textContent), 'it says why that matters');
+  // each station links to the Heard page for it, which does not also choose the row
+  const live = late.children[0].children.find(e => e.tag === 'a');
+  assert.ok(live && live.href === '/heard.html?station=EB-LZIB' && /EB-LZIB is hearing now/.test(live.title), live && live.href);
+  let stopped = false; live.onclick({stopPropagation() { stopped = true; }}); assert.ok(stopped);
   rows(w)[1].onclick();
   assert.strictEqual(w.byId['#bykind'].children.length, 2, 'a station late in every kind has no note');
   rows(w)[4].onclick();

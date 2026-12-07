@@ -200,9 +200,21 @@ func main() {
 	go fetcher.Run(ctx)
 
 	api := &server.Server{Store: st, Nav: nav, Username: cfg.Auth.Username, Password: cfg.Auth.Password, StationList: afClient}
+	decodeHeard := func(hex string, raw airframes.Message) (store.Message, bool) { return datalink.Decode(st, hex, raw) }
+	// Any other station, from the Stations page's link: followed while someone looks at it, a few at a time.
+	others := &heard.Pool{New: func(ident string) *heard.Tracker {
+		return &heard.Tracker{Async: true, Source: afClient, ADSB: adsbClient, Ident: ident, Refresh: max(cfg.Station.Refresh, heard.OtherRefresh), Decode: decodeHeard}
+	}}
+	api.HeardOthers = func(ident string) (server.HeardSource, error) {
+		t, err := others.Get(ident)
+		if err != nil {
+			return nil, err
+		}
+		return t, nil
+	}
 	if cfg.StationOn() {
-		api.Heard = &heard.Tracker{Async: true, Source: afClient, ADSB: adsbClient, Ident: cfg.Station.Ident, ID: cfg.Station.ID, Refresh: cfg.Station.Refresh,
-			Decode: func(hex string, raw airframes.Message) (store.Message, bool) { return datalink.Decode(st, hex, raw) }}
+		api.Heard = &heard.Tracker{Async: true, Source: afClient, ADSB: adsbClient, Ident: cfg.Station.Ident, ID: cfg.Station.ID, Refresh: cfg.Station.Refresh, Decode: decodeHeard}
+		api.HeardIdent = cfg.Station.Ident
 		api.HeardMinutes = cfg.Station.Minutes
 		log.Info("following your own station", "ident", cfg.Station.Ident, "id", cfg.Station.ID, "window_minutes", cfg.Station.Minutes)
 	}

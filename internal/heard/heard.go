@@ -25,6 +25,9 @@ import (
 const (
 	// Keep is how long what the station heard is kept: the longest window the page offers.
 	Keep = 30 * time.Minute
+	// OtherRefresh is the least time between fetches of the messages of a station that is not your own (the Stations page's link): they are
+	// looked at, not watched, so half as often as yours.
+	OtherRefresh = time.Minute
 	// AdsbEvery is the least time between asks of the ADS-B sources for where the heard aircraft are.
 	AdsbEvery = time.Minute
 	// MaxPages bounds one catch-up from airframes.io: a hundred messages a page, so a thousand and more messages.

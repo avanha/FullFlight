@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -78,11 +79,41 @@ type heardJSON struct {
 	Aircraft []heardAircraftJSON `json:"aircraft"`
 }
 
+// stationNameRe is what a station's name on airframes.io may be made of (OV-KEIK-VDL, 4DA-SAT-1): anything else is not looked up.
+var stationNameRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
+
+// heardFor is the tracker of the station a request names (?station=, a name as the Stations page has it): your own, when it is not named or
+// is the one in the config, else one held in HeardOthers for as long as it is looked at. It answers the request itself when there is none.
+func (s *Server) heardFor(w http.ResponseWriter, r *http.Request) (HeardSource, bool) {
+	name := strings.TrimSpace(r.URL.Query().Get("station"))
+	if name == "" || (s.Heard != nil && strings.EqualFold(name, s.HeardIdent)) {
+		if s.Heard == nil {
+			fail(w, 404, "no station is set up: put station: {ident: <your station's name on airframes.io>} in config.yaml and restart")
+			return nil, false
+		}
+		return s.Heard, true
+	}
+	if !stationNameRe.MatchString(name) {
+		fail(w, 400, "not a station name: "+name)
+		return nil, false
+	}
+	if s.HeardOthers == nil {
+		fail(w, 404, "other stations cannot be followed here")
+		return nil, false
+	}
+	src, err := s.HeardOthers(name)
+	if err != nil {
+		fail(w, 503, err.Error())
+		return nil, false
+	}
+	return src, true
+}
+
 // heard lists the aircraft your station has heard in the last few minutes, with where each is where that is known.
-// Query: minutes (5, 10, 15 or 30; default is the configured one).
+// Query: minutes (5, 10, 15 or 30; default is the configured one), station (another station's name; default is your own).
 func (s *Server) heard(w http.ResponseWriter, r *http.Request) {
-	if s.Heard == nil {
-		fail(w, 404, "no station is set up: put station: {ident: <your station's name on airframes.io>} in config.yaml and restart")
+	src, ok := s.heardFor(w, r)
+	if !ok {
 		return
 	}
 	minutes := s.HeardMinutes
@@ -92,7 +123,7 @@ func (s *Server) heard(w http.ResponseWriter, r *http.Request) {
 	if m, err := strconv.Atoi(r.URL.Query().Get("minutes")); err == nil && m > 0 {
 		minutes = m
 	}
-	snap, err := s.Heard.Snapshot(r.Context(), minutes)
+	snap, err := src.Snapshot(r.Context(), minutes)
 	if err != nil {
 		fail(w, 502, err.Error())
 		return
@@ -137,7 +168,7 @@ func (s *Server) heard(w http.ResponseWriter, r *http.Request) {
 		for _, p := range a.Trail {
 			j.Trail = append(j.Trail, pj(p))
 		}
-		for _, m := range s.Heard.Heard(a.Hex) {
+		for _, m := range src.Heard(a.Hex) {
 			if m.Lat == nil && len(atisAirportsOf(m.Message)) == 0 {
 				continue
 			}
@@ -153,8 +184,8 @@ func (s *Server) heard(w http.ResponseWriter, r *http.Request) {
 // heardMessages returns the messages of one aircraft: those the station heard, oldest first, or with all=1 what airframes.io holds for it
 // from every station over the last day (one request).
 func (s *Server) heardMessages(w http.ResponseWriter, r *http.Request) {
-	if s.Heard == nil {
-		fail(w, 404, "no station is set up")
+	src, ok := s.heardFor(w, r)
+	if !ok {
 		return
 	}
 	hex, ok := noteHex(w, r)
@@ -164,7 +195,7 @@ func (s *Server) heardMessages(w http.ResponseWriter, r *http.Request) {
 	var ms []heard.Msg
 	if r.URL.Query().Get("all") == "1" {
 		var err error
-		if ms, err = s.Heard.History(r.Context(), hex); err != nil {
+		if ms, err = src.History(r.Context(), hex); err != nil {
 			status := 502
 			if errors.Is(err, context.Canceled) {
 				status = 499
@@ -173,7 +204,7 @@ func (s *Server) heardMessages(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	} else {
-		ms = s.Heard.Heard(hex)
+		ms = src.Heard(hex)
 	}
 	res := &waypoints.Resolver{Store: s.Store, Nav: s.Nav}
 	out := make([]messageJSON, 0, len(ms))
