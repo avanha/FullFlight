@@ -225,8 +225,11 @@ function row(a) {
   // as the map page's list: the registration, the flight and the address copy with a double click; only the registration has the button
   top.append(a.tail ? copyable(a.tail) : document.createTextNode(a.hex));
   if (a.tail) top.append(copyButton(a.tail, 'the registration'));
-  if (a.flight) top.append(document.createTextNode(' \u00b7 '), copyable(a.flight));
-  if (a.callsign && a.callsign !== a.flight) top.append(document.createTextNode((a.flight ? ' (' : ' \u00b7 ') + a.callsign + (a.flight ? ')' : '')));
+  // the call sign is the link; where it is the same as the flight, the flight is
+  const link = (text, call) => trackerLink({callsign: call, tail: a.tail}, text);
+  const callDiffers = a.callsign && a.callsign !== a.flight;
+  if (a.flight) top.append(document.createTextNode(' \u00b7 '), callDiffers ? copyable(a.flight) : link(a.flight, a.flight));
+  if (callDiffers) top.append(document.createTextNode(a.flight ? ' (' : ' \u00b7 '), link(a.callsign, a.callsign), document.createTextNode(a.flight ? ')' : ''));
   top.append(noteButton(a, openNotes));
   const small = el('small');   // the address copies with a double click, as in the map page's list
   small.append(copyable(a.hex), document.createTextNode([typeText(a), a.country].filter(Boolean).map(t => ' \u00b7 ' + t).join('')));

@@ -23,13 +23,13 @@ the app section by section) and `HANDOFF.md` (design, data-source findings and d
 - `internal/reqcount/` counts the requests we make to other services, by host (shown on the stats page).
 - `internal/store/` is SQLite (tables `watch`, `position`, `message`, `fix`, `airframe`, ...), `internal/server/` the HTTP API,
   `internal/server/static/index.html` the whole map page (HTML, CSS and script in one file); `static/common.js` and `common.css` are what every page shares (the helpers, the copy buttons, the "← Map" link every other page has, a heading that sorts, the Watch button, folding sections, the style of the pages besides the map), `static/msgmap.js` and `msgmap.css` what the maps share for drawing a message (its colour, dot, hover, wind barb, ATIS diamond), the message details panel and the base map, and `static/notes.js` the notes panel. **A thing the pages do the same is written once there, with parameters, and the pages call it**: change it there, not in a page, and when a page needs something another has, move it there rather than copying it (`scripts/uitest.js` checks that the pages besides the map have the shared header and do not write the helpers again).
-- `scripts/uitest.js` (the map page), `scripts/uitest-notes.js` (notes and airframes) and `scripts/uitest-backfill.js`, `scripts/uitest-stations.js`, `scripts/uitest-heard.js`, `scripts/uitest-stats.js` and `scripts/uitest-explain.js` drive the page scripts against a fake DOM and, for the map, a recording fake Leaflet.
+- `scripts/uitest.js` (the map page), `scripts/uitest-notes.js` (notes and airframes) and `scripts/uitest-backfill.js`, `scripts/uitest-stations.js`, `scripts/uitest-heard.js`, `scripts/uitest-stats.js`, `scripts/uitest-settings.js` and `scripts/uitest-explain.js` drive the page scripts against a fake DOM and, for the map, a recording fake Leaflet.
 - `testdata/` real sample messages and API responses. `docs/` is the GitHub Pages home page plus API notes.
 
 ## Build and test
 
     go vet ./... && go test ./...
-    node scripts/uitest.js && node scripts/uitest-notes.js && node scripts/uitest-backfill.js && node scripts/uitest-stations.js && node scripts/uitest-heard.js && node scripts/uitest-stats.js && node scripts/uitest-explain.js   # needs node; not part of go test
+    node scripts/uitest.js && node scripts/uitest-notes.js && node scripts/uitest-backfill.js && node scripts/uitest-stations.js && node scripts/uitest-heard.js && node scripts/uitest-stats.js && node scripts/uitest-settings.js && node scripts/uitest-explain.js   # needs node; not part of go test
 
 Only Go is needed (no C compiler or libraries; `CGO_ENABLED=0` builds). Run the Go tests after any change, and the node scripts
 after any change to the pages or their helpers. If node is not installed, say so rather than claiming the page is tested; a

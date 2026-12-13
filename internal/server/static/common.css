@@ -32,6 +32,8 @@ body.page { margin: 0; font: 14px system-ui, sans-serif; color: #222; }
 /* ---- widgets on every page ---- */
 button.copy { border: none; background: none; cursor: pointer; padding: 0 3px; font-size: 11px; vertical-align: baseline; }
 button.copy:hover { background: #e8eefc; border-radius: 3px; }
+a.tracker { color: #1d4ed8; text-decoration: underline dotted; }
+a.tracker:hover { text-decoration: underline; }
 .toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: #222; color: #fff; padding: 6px 14px; border-radius: 4px; font-size: 13px; z-index: 5000; pointer-events: none; }
 button.typebtn { border: none; background: none; cursor: pointer; padding: 0 0 0 4px; font: inherit; opacity: .35; }
 button.typebtn:hover, td.type:hover button.typebtn { opacity: 1; }

@@ -737,6 +737,15 @@ every five minutes).
 **Message**: the direction, label, message and block numbers, flight and aircraft. **Decoded**: the one-line summary (`Position report KSEA→RCTP 47.393N 122.308W FL023`), with the message's kind (the grey word in the list, `posrpt`) as a small tag beside the heading, and the longer decoded text where there is one. The copy icon at the right of its heading copies the summary and that text. **Raw text**, exactly as received, with the copy icon (the one used elsewhere) at the right of its heading. While the panel is open, choosing another message, in the list or on the map,
 shows that one; Esc or the cross closes it. A station that is not in the list, or a list that has not been fetched yet, is said so.
 
+## Settings and links to a flight tracker
+
+`/settings.html`, from the hamburger menu, holds choices kept in the browser (not on the server, so each browser has its own). There is one: which commercial tracker the links open.
+A call sign in the lists is a link that opens that flight on the chosen site, in a new tab: in the map's list of targets (a flight watch's call sign, and the call sign of the flight it is operating),
+on the Airframes page (the last flight's number, which links by its call sign) and on the Heard page (the aircraft's call sign, or its flight where the two are the same).
+Both **FlightAware** (the default) and **Flightradar24** are opened by the call sign as the aircraft broadcasts it (CPA134, not the airline's own CX134), or by the registration when there is no call sign.
+A hex address is not linked: neither site has a page address by hex that we could rely on. A linked call sign is not also copied by a double click (the registration and hex still are).
+Only the shape of the addresses was checked, not that the sites accept every call sign.
+
 ## Stats
 
 `/stats.html`, from the hamburger menu, shows how the app is doing, and refreshes itself every 30 seconds.

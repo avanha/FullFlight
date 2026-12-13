@@ -91,7 +91,8 @@ function flightCell(a) {
   if (!f) return td;
   const end = (code, manual, seen) => (code ? code + (manual ? '*' : seen ? '~' : '') : '?');   // a star: entered by hand; a tilde: seen climbing out on ADS-B; neither was reported
   const route = f.from || f.to ? `${end(f.from, f.from_manual, f.from_seen)} \u2192 ${end(f.to, f.to_manual)}` : '';
-  td.append(document.createTextNode([f.flight || 'unidentified', route].filter(Boolean).join(' ')));
+  // the flight number links to the flight by its call sign (when we have one)
+  td.append(f.flight ? trackerLink({callsign: f.callsign || f.flight, tail: a.tail}, f.flight) : document.createTextNode('unidentified'), document.createTextNode(route ? ' ' + route : ''));
   const how = {takeoff: 'took off', adsb: 'took off', pushback: 'left the gate', taxi: 'began to taxi'}[f.departed_how];
   td.append(el('small', '', f.departed ? `${how || 'departed'} ${fmt(f.departed)}` : `last heard ${ago(f.end)}`));
   td.title = [f.callsign && `Callsign ${f.callsign}`, [f.from_name, f.to_name].filter(Boolean).join(' \u2192 '),

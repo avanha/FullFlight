@@ -104,6 +104,7 @@ const btn = (w, id, label) => all(q(w, id)).find(e => e.tag === 'button' && (lab
   assert.strictEqual(list.length, 5);
   assert.ok(text(list[0]).includes('N621DN📋 · DL2915') && text(list[0]).includes('FL310'), text(list[0]));
   assert.ok(text(list[0]).includes('heard at 8m ago'), 'and where it was last heard, apart from where it is now: ' + text(list[0]));
+  { const l = all(list[0]).find(e => e.className === 'tracker'); assert.ok(l && l.href.startsWith('https://www.flightaware.com/live/flight/'), 'the aircraft opens on the chosen tracker'); assert.strictEqual(l.target, '_blank'); }
   assert.ok(text(list[1]).includes('message'), 'where a position came from');
   assert.ok(text(list[2]).includes('position unknown'), 'an aircraft with no position stays in the list');
   assert.ok(text(list[3]).startsWith('ABCDEF'), 'an aircraft with no registration is shown by its address');
@@ -313,7 +314,7 @@ const btn = (w, id, label) => all(q(w, id)).find(e => e.tag === 'button' && (lab
   assert.deepStrictEqual(all(q(w, '#msgcontrols')).filter(e => e.className === 'copy'), [], 'no copy buttons over the messages');
   const row0 = all(rowsOf(w, '#list')[0]);
   assert.deepStrictEqual(row0.filter(e => e.className === 'copy').map(b => b.title), ['Copy the registration'], 'the row has the button for the registration only');
-  assert.deepStrictEqual(row0.filter(e => e.title === 'Double-click to copy').map(e => e.textContent), ['N621DN', 'DL2915', 'A81A4C'], 'the registration, flight and address copy with a double click');
+  assert.deepStrictEqual(row0.filter(e => e.title === 'Double-click to copy').map(e => e.textContent), ['N621DN', 'A81A4C'], 'the registration and address copy with a double click (the flight, here the call sign too, is the link)');
   q(w, '#notesclose').onclick();
   assert.strictEqual(q(w, '#notespanel').hidden, true);
 

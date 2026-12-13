@@ -106,6 +106,41 @@ function copyable(text) {
   return e;
 }
 
+// ---- links to a commercial flight tracker -------------------------------------------------------------------
+// Which site a flight's link opens is the viewer's choice (the Settings page), kept in this browser. Both sites are opened by the airline's
+// ICAO call sign (CPA134, as the aircraft broadcasts it), or by the registration when there is no call sign. A hex is not linked: neither
+// site has a page address by hex that we could rely on.
+const TRACKERS = {
+  flightaware: {label: 'FlightAware', url: id => 'https://www.flightaware.com/live/flight/' + id},
+  flightradar24: {label: 'Flightradar24', url: id => 'https://www.flightradar24.com/' + id},
+};
+const TRACKER_KEY = 'tracker';
+function trackerPref() {
+  try { const v = localStorage.getItem(TRACKER_KEY); if (v in TRACKERS) return v; } catch (e) { /* no storage: the default */ }
+  return 'flightaware';
+}
+function setTrackerPref(v) {
+  try { localStorage.setItem(TRACKER_KEY, v); } catch (e) { /* kept for this visit only */ }
+}
+// The address of the flight on the chosen site: {callsign, tail} as known, or null when neither is.
+function trackerUrl(ids, which = trackerPref()) {
+  const t = TRACKERS[which] || TRACKERS.flightaware;
+  const clean = v => (v || '').replace(/\s+/g, '').toUpperCase();
+  const id = clean(ids && ids.callsign) || clean(ids && ids.tail);
+  return id ? t.url(encodeURIComponent(id)) : null;
+}
+// The text as a link that opens the flight in a new tab, or just the text (a span) when there is nothing to link. It does not take the
+// click on a row with it. A link cannot also be double-clicked to copy, so a call sign written this way is not copyable.
+function trackerLink(ids, text, which = trackerPref()) {
+  const href = trackerUrl(ids, which);
+  if (!href) return el('span', '', text);
+  const a = document.createElement('a');
+  a.className = 'tracker'; a.textContent = text; a.href = href; a.target = '_blank'; a.rel = 'noopener noreferrer';
+  a.title = `Open on ${(TRACKERS[which] || TRACKERS.flightaware).label} in a new tab`;
+  a.onclick = e => { if (e && e.stopPropagation) e.stopPropagation(); };
+  return a;
+}
+
 // ---- the pages and the way between them ---------------------------------------------------------------------
 // The map is the home page; every other page is in this list, which is what the map page's menu and every page's links are made from.
 const PAGES = [
@@ -114,6 +149,7 @@ const PAGES = [
   {id: 'stations', href: '/stations.html', label: 'Stations', title: 'The receiving stations our messages came through: where they are, and how late they deliver'},
   {id: 'stats', href: '/stats.html', label: 'Stats', title: 'What we hold, how many requests we have made to other services, and how big things are'},
   {id: 'backfill', href: '/backfill.html', label: 'Backfill history…', short: 'Backfill', title: "Fill in an aircraft's track from before we followed it, from adsb.lol's daily archives"},
+  {id: 'settings', href: '/settings.html', label: 'Settings', title: 'Choices kept in this browser, such as which flight tracker the links open'},
 ];
 // Fills the element #pagenav with the way back to the map, the home page (the map's menu has the other pages).
 function mountNav() {

@@ -195,6 +195,7 @@ const tick = () => new Promise(r => setTimeout(r, 5));
   assert.strictEqual(text(cell(r0, 0)), 'B-LRMalso B-OLD', 'current registration, and the others it has had');
   assert.strictEqual(cell(r0, 3).textContent, 'A359');
   assert.strictEqual(text(cell(r0, 5)), 'CX840 VHHH \u2192 KJFKtook off 2026-10-30 09:12Z', 'the last flight, and when it left');
+  { const l = cell(r0, 5).children.find(c => c.className === 'tracker'); assert.strictEqual(l && l.textContent, 'CX840', 'the flight number is the link'); assert.strictEqual(l.href, 'https://www.flightaware.com/live/flight/CPA840', 'the flight opens on the chosen tracker by its call sign'); assert.strictEqual(l.target, '_blank'); }
   assert.strictEqual(cell(r0, 5).title, 'Callsign CPA840\nHong Kong Intl \u2192 John F Kennedy Intl\nFlight from 2026-10-30 09:00Z to 2026-10-30 10:00Z');
   assert.strictEqual(cell(rows()[1], 5).textContent, '', 'no flight known');
   assert.strictEqual(cell(r0, 6).textContent, '2h ago');

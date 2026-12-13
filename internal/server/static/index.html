@@ -1012,7 +1012,7 @@ async function refresh() {
     li.querySelector('b').append(chip);
     const idLine = li.querySelector('small');
     const bits = [];
-    if (w.kind === 'flight' && w.callsign) bits.push(copyable(w.callsign));
+    if (w.kind === 'flight' && w.callsign) bits.push(trackerLink({callsign: w.callsign, tail: w.tail}, w.callsign));
     if (w.tail) {
       const t = copyable(w.tail);
       if (w.kind !== 'tail') t.append(copyButton(w.tail));
@@ -1034,7 +1034,7 @@ async function refresh() {
       f.className = 'flight' + (w.flight.stale ? ' stale' : '');
       const names = [w.flight.callsign, w.flight.number].filter(Boolean);   // both forms of the flight, each copied by a double click
       f.append(document.createTextNode('flight '));
-      names.forEach((n, i) => { if (i) f.append(document.createTextNode(' · ')); f.append(copyable(n)); });
+      names.forEach((n, i) => { if (i) f.append(document.createTextNode(' · ')); f.append(n === w.flight.callsign ? trackerLink({callsign: n, tail: w.tail}, n) : copyable(n)); });
       f.append(document.createTextNode(` (${w.flight.source === 'messages' ? 'from messages' : w.flight.source} ${ago(w.flight.t)}${w.flight.stale ? ', may be out of date' : ''})`));
       li.append(f);
     }

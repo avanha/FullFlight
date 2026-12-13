@@ -9,7 +9,7 @@ const src = common + '\n' + notesSrc.slice(notesSrc.indexOf('// The side panel (
 // Two elements with one id make $('#id') find the first, and whatever draws into the second draws into the wrong place
 // (a route-suggestion list once took over the airport list this way). Every page must have each id once, and every
 // list="..." must name an id that exists.
-for (const page of ['index.html', 'airframes.html', 'backfill.html', 'stations.html', 'explain.html', 'heard.html', 'stats.html']) {
+for (const page of ['index.html', 'airframes.html', 'backfill.html', 'stations.html', 'explain.html', 'heard.html', 'stats.html', 'settings.html']) {
   const text = fs.readFileSync(require('path').join(__dirname, '../internal/server/static', page), 'utf8');
   const ids = [...text.matchAll(/\bid="([^"]+)"/g)].map(m => m[1]);
   const dup = ids.filter((id, i) => ids.indexOf(id) !== i);
@@ -21,7 +21,7 @@ for (const page of ['index.html', 'airframes.html', 'backfill.html', 'stations.h
 // a page that writes it again, or leaves out what the others have, fails here. Each page besides the map has the header with the way to the others.
 {
   const staticDir = require('path').join(__dirname, '../internal/server/static');
-  const pages = ['airframes', 'heard', 'stations', 'stats', 'backfill', 'explain'];
+  const pages = ['airframes', 'heard', 'stations', 'stats', 'settings', 'backfill', 'explain'];
   const ids = [...fs.readFileSync(require('path').join(staticDir, 'common.js'), 'utf8').matchAll(/\{id: '([a-z]+)', href: '\/([a-z]+)\.html'/g)].map(m => m[1]);
   for (const name of pages) {
     const text = fs.readFileSync(require('path').join(staticDir, name + '.html'), 'utf8');
@@ -33,7 +33,7 @@ for (const page of ['index.html', 'airframes.html', 'backfill.html', 'stations.h
     for (const own of [/^const \$ = /m, /^const el = /m, /^function el\(/m, /^async function api\(/m, /^function ago\(/m, /^const fmt = /m, /^function copyText/m, /^const latlonText/m])
       assert.ok(!own.test(text.slice(text.indexOf('// ----'))), `${name}: writes ${own} again: it is in common.js`);
   }
-  assert.deepStrictEqual(ids, ['airframes', 'heard', 'stations', 'stats', 'backfill'], 'the pages the menu lists');
+  assert.deepStrictEqual(ids, ['airframes', 'heard', 'stations', 'stats', 'backfill', 'settings'], 'the pages the menu lists');
   for (const name of ['airframes', 'stations']) {   // the tables that sort have the same headings
     const text = fs.readFileSync(require('path').join(staticDir, name + '.html'), 'utf8');
     assert.ok(text.includes("sortHeads($('#heads')"), `${name}: sortHeads`);
@@ -429,11 +429,21 @@ highlightGroup = null;
   assert.ok(!flightLine().className.includes('stale'));
   { // both forms of the flight are copied by a double click
     const forms = descendants(flightLine()).filter(c => c.title === 'Double-click to copy');
-    assert.deepStrictEqual(forms.map(c => textOf(c)), ['CPA113', 'CX113']);
+    assert.deepStrictEqual(forms.map(c => textOf(c)), ['CX113'], 'the call sign is a link, the flight number copies');
     calls.copied.length = 0;
     await forms[0].ondblclick({stopPropagation() {}});
-    await forms[1].ondblclick({stopPropagation() {}});
-    assert.strictEqual(JSON.stringify(calls.copied), '["CPA113","CX113"]');    calls.copied.length = 0;
+    assert.strictEqual(JSON.stringify(calls.copied), '["CX113"]');    calls.copied.length = 0;
+  }
+  { // the call sign is a link to a tracker, by call sign on either site, in a new tab, as chosen in the settings
+    const links = () => descendants(flightLine()).filter(c => c.className === 'tracker');
+    assert.strictEqual(links().length, 1); assert.strictEqual(links()[0].textContent, 'CPA113');
+    assert.strictEqual(links()[0].href, 'https://www.flightaware.com/live/flight/CPA113');
+    assert.strictEqual(links()[0].target, '_blank'); assert.match(links()[0].rel, /noopener/);
+    let stopped = false; links()[0].onclick({stopPropagation() { stopped = true; }});
+    assert.ok(stopped, 'following the link does not select the row');
+    storage.tracker = 'flightradar24'; await t.refresh();
+    assert.strictEqual(links()[0].href, 'https://www.flightradar24.com/CPA113');
+    delete storage.tracker; await t.refresh();
   }
   assert.ok(!textOf(idLine()).includes('CPA113'), 'a tail watch no longer shows a possibly out-of-date callsign in the id line');
   watch.flight = {...watch.flight, t: new Date(Date.now() - 3 * 3600000).toISOString(), source: 'ADS-B', stale: true};
@@ -486,11 +496,11 @@ highlightGroup = null;
   watch.kind = 'flight'; watch.ident = 'CPA113'; watch.callsign = 'CPA113'; watch.tail = 'B-LRD';
   await t.refresh();
   const ids = () => descendants(idLine()).filter(c => c.title === 'Double-click to copy');
-  assert.deepStrictEqual(ids().map(c => textOf(c).replace(/\u{1F4CB}/u, '')), ['CPA113', 'B-LRD', '780AB8'], 'callsign, registration and hex');
+  assert.deepStrictEqual(ids().map(c => textOf(c).replace(/\u{1F4CB}/u, '')), ['B-LRD', '780AB8'], 'registration and hex (the call sign is a link)');
   calls.copied.length = 0;
   let n = document.body.children.length;
+  await ids()[0].ondblclick({stopPropagation() {}});
   await ids()[1].ondblclick({stopPropagation() {}});
-  await ids()[2].ondblclick({stopPropagation() {}});
   assert.strictEqual(JSON.stringify(calls.copied), '["B-LRD","780AB8"]');
   const toast = document.body.children.at(-1);
   assert.ok(document.body.children.length === n + 2 && toast.className === 'toast' && toast.textContent === 'Copied 780AB8', 'each copy is acknowledged');
@@ -1464,8 +1474,8 @@ highlightGroup = null;
     assert.strictEqual(byId['#menu'].hidden, true, 'the menu starts closed');
     byId['#menubtn'].onclick(); assert.strictEqual(byId['#menu'].hidden, false, 'the hamburger opens it');
     const menu = byId['#menu'].children;
-    assert.deepStrictEqual(menu.map(a => a.id), ['menu-airframes', 'menu-heard', 'menu-stations', 'menu-stats', 'menu-backfill'], 'the other pages are in the menu');
-    assert.deepStrictEqual(menu.map(a => a.href), ['/airframes.html', '/heard.html', '/stations.html', '/stats.html', '/backfill.html']);
+    assert.deepStrictEqual(menu.map(a => a.id), ['menu-airframes', 'menu-heard', 'menu-stations', 'menu-stats', 'menu-backfill', 'menu-settings'], 'the other pages are in the menu');
+    assert.deepStrictEqual(menu.map(a => a.href), ['/airframes.html', '/heard.html', '/stations.html', '/stats.html', '/backfill.html', '/settings.html']);
     assert.ok(menu.every(a => a.title && a.textContent), 'each says what it is');
     assert.ok(!/class="navlink"/.test(html), 'and no longer beside the title');
     assert.ok(vm.runInContext('selected', ctx), 'an aircraft is selected');

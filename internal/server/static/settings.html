@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Settings</title>
+<link rel="stylesheet" href="common.css">
+<style>
+  section { margin-top: 18px; }
+  h3 { margin: 0 0 6px; font-size: 15px; }
+  label { display: block; margin: 6px 0; cursor: pointer; }
+  .saved { color: #166534; font-size: 12px; margin-left: 8px; }
+</style>
+</head>
+<body class="page">
+<header>
+  <nav id="pagenav"></nav>
+  <h2>Settings</h2>
+  <span class="right meta">kept in this browser</span>
+</header>
+<div id="err"></div>
+<main class="narrow">
+  <section><h3>External flight tracker <span id="saved" class="saved" hidden>saved</span></h3>
+    <div class="meta">Call signs and flight numbers open an external flight tracking website in a new tab.</div>
+    <div id="trackers"></div>
+  </section>
+</main>
+<script src="common.js"></script>
+<script>
+// ---- the settings ----
+mountNav();
+function draw() {
+  const now = trackerPref();
+  $('#trackers').replaceChildren(...Object.keys(TRACKERS).map(k => {
+    const l = el('label');
+    const r = el('input'); r.type = 'radio'; r.name = 'tracker'; r.value = k; r.id = 'tracker-' + k; r.checked = k === now;
+    r.onchange = () => { setTrackerPref(k); $('#saved').hidden = false; draw(); };
+    l.append(r, document.createTextNode(' ' + TRACKERS[k].label));
+    return l;
+  }));
+}
+draw();
+</script>
+</body>
+</html>
