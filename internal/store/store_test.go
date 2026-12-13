@@ -1538,7 +1538,7 @@ func TestManualTypeMigration(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.db.Exec(`DROP TABLE airframe_type`)
-	s.db.Exec(fmt.Sprintf(`PRAGMA user_version = %d`, len(migrations)-2))
+	s.db.Exec(fmt.Sprintf(`PRAGMA user_version = %d`, len(migrations)-3))
 	s.Close()
 
 	s, err = Open(path)
@@ -1562,7 +1562,7 @@ func TestManualTypeMigrationAfterAMisplacedStep(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.db.Exec(`DROP TABLE airframe_type`)
-	s.db.Exec(fmt.Sprintf(`PRAGMA user_version = %d`, len(migrations)-1))
+	s.db.Exec(fmt.Sprintf(`PRAGMA user_version = %d`, len(migrations)-2))
 	s.Close()
 	if s, err = Open(path); err != nil {
 		t.Fatal(err)
@@ -1570,5 +1570,31 @@ func TestManualTypeMigrationAfterAMisplacedStep(t *testing.T) {
 	defer s.Close()
 	if _, err := s.SetManualType("762AD6", "B744", now); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// The index that lets the route and departure queries read only their own kinds of message is there, and the queries use it.
+func TestMessageKindIndexIsUsed(t *testing.T) {
+	s, err := Open(filepath.Join(t.TempDir(), "m.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	var plan string
+	rows, err := s.db.Query(`EXPLAIN QUERY PLAN SELECT ts FROM message WHERE hex='A' AND kind='miam' AND ts BETWEEN 1 AND 2`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var a, b, c int
+		var d string
+		if err := rows.Scan(&a, &b, &c, &d); err != nil {
+			t.Fatal(err)
+		}
+		plan += d
+	}
+	if !strings.Contains(plan, "message_hex_kind_ts") {
+		t.Errorf("plan %q", plan)
 	}
 }

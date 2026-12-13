@@ -14,6 +14,8 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/avanha/fullflight/internal/airlines"
@@ -146,8 +148,33 @@ var (
 	iataRe = regexp.MustCompile(`^([A-Z][A-Z0-9]|[0-9][A-Z])0*(\d{1,4}[A-Z]?)$`)
 )
 
+// parsed remembers what parse made of an identifier: a month of one aircraft's evidence is thousands of rows naming a few dozen
+// identifiers, and reading each one again (two patterns, the airline tables) was a tenth of working out its flights.
+var (
+	parsed     sync.Map // string -> parsedID
+	parsedSize atomic.Int64
+)
+
+type parsedID struct {
+	id ident
+	ok bool
+}
+
 // parse reads a flight identifier in either form. "CX0", an all-zero number, is garbage.
 func parse(id string) (ident, bool) {
+	if p, ok := parsed.Load(id); ok {
+		r := p.(parsedID)
+		return r.id, r.ok
+	}
+	x, ok := parseNew(id)
+	if parsedSize.Load() < 4096 { // (an identifier is a few letters and digits, but this is read from messages)
+		parsedSize.Add(1)
+		parsed.Store(id, parsedID{x, ok})
+	}
+	return x, ok
+}
+
+func parseNew(id string) (ident, bool) {
 	id = strings.ToUpper(strings.TrimSpace(id))
 	m := icaoRe.FindStringSubmatch(id)
 	if m == nil {
@@ -318,11 +345,31 @@ func segments(st *store.Store, hexAddr string, since, until time.Time, tr *trace
 	runs = bridgeSilences(runs, fixes, tr)
 
 	// 3. positions go to the run they are in or nearest to (within AttachSlack)
+	// (The times come in order and the runs are in order of when they began, so a run is looked at from the time it can first take a
+	// position until it can take no more; asking all of them for each of thousands of positions was a tenth of the whole.)
 	var orphans []time.Time
+	sortedRuns := sort.SliceIsSorted(runs, func(i, j int) bool { return runs[i].first.Before(runs[j].first) })
+	var active []*run
+	started := 0
 	for _, t := range posTimes {
 		var best *run
 		var bestD time.Duration
-		for _, r := range runs {
+		candidates := runs
+		if sortedRuns {
+			for started < len(runs) && !runs[started].first.Add(-AttachSlack).After(t) {
+				active = append(active, runs[started])
+				started++
+			}
+			live := active[:0]
+			for _, r := range active {
+				if !r.last.Add(AttachSlack).Before(t) {
+					live = append(live, r)
+				}
+			}
+			active = live
+			candidates = active
+		}
+		for _, r := range candidates {
 			if d := r.distance(t); d <= AttachSlack && (best == nil || d < bestD) {
 				best, bestD = r, d
 			}
@@ -425,16 +472,25 @@ func segments(st *store.Store, hexAddr string, since, until time.Time, tr *trace
 	holds := func(s Segment, t time.Time) bool {
 		return !t.Before(s.Start.Add(-RouteSlack)) && !t.After(s.End.Add(RouteSlack))
 	}
+	// Whether some flight holds the moment a report happened does not depend on the flight asked about, so it is worked out once for
+	// all the reports (an aircraft with thousands of reports and dozens of flights made this the slowest step) and again only when
+	// the flights change.
+	var happenedIn []bool
 	setRoute := func(s *Segment) {
-		var mine []store.RouteReport
-		for _, r := range routes {
-			happened := false
-			for _, o := range segs {
-				if holds(o, r.T) {
-					happened = true
-					break
+		if happenedIn == nil {
+			happenedIn = make([]bool, len(routes))
+			for i, r := range routes {
+				for _, o := range segs {
+					if holds(o, r.T) {
+						happenedIn[i] = true
+						break
+					}
 				}
 			}
+		}
+		var mine []store.RouteReport
+		for i, r := range routes {
+			happened := happenedIn[i]
 			// A flight the aircraft stopped after has nothing from the leg that followed: its reports just past the end are that leg's.
 			if s.stopAfter && r.T.After(s.End) {
 				continue
@@ -486,8 +542,10 @@ func segments(st *store.Store, hexAddr string, since, until time.Time, tr *trace
 			if a, b := segs[i], segs[i+1]; (joinable(a, b) && !taggedApart(st, hexAddr, a, b)) || taggedBridge(a, b) {
 				tr.note("route", "join", a.Start, b.End, "%s: two pieces joined, %s", firstNonEmpty(a.Flight, b.Flight, "unnumbered"), joinReason(a, b))
 				segs[i] = join(a, b)
+				happenedIn = nil // the flights changed
 				setRoute(&segs[i])
 				segs = append(segs[:i+1], segs[i+2:]...)
+				happenedIn = nil
 				merged = true
 				break
 			}

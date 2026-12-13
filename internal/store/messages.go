@@ -733,19 +733,19 @@ func timeBefore(when time.Time, hms string) (time.Time, bool) {
 // report, the gate and taxi times of a departure report, and where ADS-B saw it leave the ground. Oldest first.
 func (s *Store) Departures(hexAddr string, since, until time.Time) ([]Departure, error) {
 	rows, err := s.db.Query(`
-		WITH m AS (SELECT ts, CASE WHEN json_valid(decoded) THEN decoded ELSE '{}' END AS decoded FROM message
-		           WHERE hex=?1 AND ts BETWEEN ?2 AND ?3 AND time_flag=0 AND kind IN ('miam', 'departure_report', 'ops_report'))
-		SELECT ts, 'takeoff', json_extract(decoded, '$.fields.takeoff.Off') FROM m WHERE json_extract(decoded, '$.fields.takeoff.Off') IS NOT NULL
-		UNION ALL
-		SELECT ts, 'takeoff', json_extract(decoded, '$.fields.ops.off') FROM m WHERE json_extract(decoded, '$.fields.ops.off') IS NOT NULL
-		UNION ALL
-		SELECT ts, 'takeoff', json_extract(decoded, '$.fields.ops.off_at') FROM m WHERE json_extract(decoded, '$.fields.ops.off_at') IS NOT NULL
-		UNION ALL
-		SELECT ts, 'pushback', json_extract(decoded, '$.fields.ops.out') FROM m WHERE json_extract(decoded, '$.fields.ops.out') IS NOT NULL
-		UNION ALL
-		SELECT ts, 'pushback', json_extract(decoded, '$.fields.departure.Events.out."OUT EVENT"') FROM m WHERE json_extract(decoded, '$.fields.departure.Events.out."OUT EVENT"') IS NOT NULL
-		UNION ALL
-		SELECT ts, 'taxi', json_extract(decoded, '$.fields.departure.Events.taxi.MOVEMENT') FROM m WHERE json_extract(decoded, '$.fields.departure.Events.taxi.MOVEMENT') IS NOT NULL`,
+		-- one pass over the messages, reading each one's JSON once (six passes made this the slowest query there is)
+		WITH m AS MATERIALIZED (
+			SELECT ts, json_extract(d, '$.fields.takeoff.Off') AS a, json_extract(d, '$.fields.ops.off') AS b, json_extract(d, '$.fields.ops.off_at') AS c,
+			       json_extract(d, '$.fields.ops.out') AS e, json_extract(d, '$.fields.departure.Events.out."OUT EVENT"') AS f,
+			       json_extract(d, '$.fields.departure.Events.taxi.MOVEMENT') AS g
+			FROM (SELECT ts, CASE WHEN json_valid(decoded) THEN decoded ELSE '{}' END AS d FROM message
+			      WHERE hex=?1 AND ts BETWEEN ?2 AND ?3 AND time_flag=0 AND kind IN ('miam', 'departure_report', 'ops_report')))
+		SELECT ts, 'takeoff', a FROM m WHERE a IS NOT NULL
+		UNION ALL SELECT ts, 'takeoff', b FROM m WHERE b IS NOT NULL
+		UNION ALL SELECT ts, 'takeoff', c FROM m WHERE c IS NOT NULL
+		UNION ALL SELECT ts, 'pushback', e FROM m WHERE e IS NOT NULL
+		UNION ALL SELECT ts, 'pushback', f FROM m WHERE f IS NOT NULL
+		UNION ALL SELECT ts, 'taxi', g FROM m WHERE g IS NOT NULL`,
 		hexAddr, ts(since), ts(until.Add(time.Hour)))
 	if err != nil {
 		return nil, err

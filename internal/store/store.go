@@ -268,6 +268,9 @@ var migrations = []string{
 		icao_type TEXT NOT NULL,
 		updated   INTEGER NOT NULL
 	 );`,
+	// The route and departure reports are found by the kinds of message that carry them, for one aircraft: with the kind in the index
+	// each of those queries reads its own messages and not all of the aircraft's (clicking a flight took two seconds, most of it there).
+	`CREATE INDEX IF NOT EXISTS message_hex_kind_ts ON message (hex, kind, ts);`,
 }
 
 // Open opens (creating if needed) the database at path. Use ":memory:" in tests.

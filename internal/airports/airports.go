@@ -6,6 +6,7 @@ package airports
 import (
 	_ "embed"
 	"encoding/csv"
+	"math"
 	"sort"
 	"strconv"
 	"strings"
@@ -29,10 +30,12 @@ var (
 	byICAO map[string]Airport
 	byIATA map[string]Airport
 	all    []Airport
+	grid   map[[2]int][]int // one-degree cells (floor of latitude, of longitude) -> indexes into all, in order
 )
 
 func load() {
 	byICAO, byIATA = map[string]Airport{}, map[string]Airport{}
+	grid = map[[2]int][]int{}
 	rows, err := csv.NewReader(strings.NewReader(data)).ReadAll()
 	if err != nil {
 		panic("airports: bad embedded csv: " + err.Error())
@@ -47,6 +50,8 @@ func load() {
 			}
 		}
 		all = append(all, a)
+		c := [2]int{int(math.Floor(lat)), int(math.Floor(geo.NormLon(lon)))}
+		grid[c] = append(grid[c], len(all)-1)
 		byICAO[a.ICAO] = a
 		if a.IATA != "" {
 			if _, dup := byIATA[a.IATA]; !dup {
@@ -77,16 +82,38 @@ type Hit struct {
 	DistNM float64
 }
 
-// Near returns the airports within maxNM of a position, nearest first.
+// Near returns the airports within maxNM of a position, nearest first. Only the one-degree cells the circle can touch are looked at
+// (the flight logic asks for every fix of every flight, and the whole list for each made it the heavier part of working out a month of flights);
+// near a pole, or with a radius that wide, the whole list is walked as it always was.
 func Near(lat, lon, maxNM float64) []Hit {
 	once.Do(load)
 	var out []Hit
-	for _, a := range all {
+	add := func(i int) {
+		a := all[i]
 		if d := geo.DistNM(lat, lon, a.Lat, a.Lon); d <= maxNM {
 			out = append(out, Hit{a, d})
 		}
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].DistNM < out[j].DistNM })
+	dLat := maxNM/60 + 0.01 // a degree of latitude is 60.04 NM
+	cosMax := math.Cos((math.Abs(lat) + dLat) * math.Pi / 180)
+	if math.Abs(lat)+dLat >= 80 || cosMax < 0.2 || dLat >= 20 {
+		for i := range all {
+			add(i)
+		}
+	} else {
+		dLon := dLat * 1.05 / cosMax
+		var idx []int
+		for la := int(math.Floor(lat - dLat)); la <= int(math.Floor(lat+dLat)); la++ {
+			for lo := int(math.Floor(lon - dLon)); lo <= int(math.Floor(lon+dLon)); lo++ {
+				idx = append(idx, grid[[2]int{la, int(geo.NormLon(float64(lo)))}]...) // (cells are named by a longitude in [-180, 180))
+			}
+		}
+		sort.Ints(idx) // the order of the list, so that equal distances come out as they did
+		for _, i := range idx {
+			add(i)
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].DistNM < out[j].DistNM })
 	return out
 }
 

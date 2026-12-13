@@ -1,6 +1,12 @@
 package airports
 
-import "testing"
+import (
+	"math/rand"
+	"sort"
+	"testing"
+
+	"github.com/avanha/fullflight/internal/geo"
+)
 
 func TestLookup(t *testing.T) {
 	for _, code := range []string{"SFO", "sfo", "KSFO", " ksfo "} {
@@ -74,6 +80,37 @@ func TestJohannesburg(t *testing.T) {
 		}
 		if !found {
 			t.Errorf("Search(%q) does not find O.R. Tambo: %+v", q, got)
+		}
+	}
+}
+
+// Near looks only at the cells a circle can touch; it must find exactly what walking the whole list finds, in the same order, including
+// across the antimeridian and in the far north.
+func TestNearAgreesWithTheWholeList(t *testing.T) {
+	once.Do(load)
+	rnd := rand.New(rand.NewSource(7))
+	points := [][2]float64{{-17.7, 177.4}, {-17.7, -179.9}, {64.8, -147.8}, {78.2, 15.5}, {35.5, 140.4}, {39.9, -104.7}, {0.1, 0.1}, {-45, 170}, {60, 179.99}, {-33.9, 151.2}}
+	for i := 0; i < 300; i++ {
+		points = append(points, [2]float64{rnd.Float64()*160 - 80, rnd.Float64()*360 - 180})
+	}
+	for _, p := range points {
+		for _, r := range []float64{1, 5, 12, 40, 150, 600, 1500} {
+			var want []Hit
+			for _, a := range all {
+				if d := geo.DistNM(p[0], p[1], a.Lat, a.Lon); d <= r {
+					want = append(want, Hit{a, d})
+				}
+			}
+			sort.SliceStable(want, func(i, j int) bool { return want[i].DistNM < want[j].DistNM })
+			got := Near(p[0], p[1], r)
+			if len(got) != len(want) {
+				t.Fatalf("%v within %v NM: %d airports, the whole list gives %d", p, r, len(got), len(want))
+			}
+			for i := range got {
+				if got[i].ICAO != want[i].ICAO {
+					t.Fatalf("%v within %v NM: %d is %s, want %s", p, r, i, got[i].ICAO, want[i].ICAO)
+				}
+			}
 		}
 	}
 }
