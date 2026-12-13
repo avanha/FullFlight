@@ -14,7 +14,7 @@ import (
 //
 // the position in degrees, the altitude in feet, the time as hhmmss UTC (it agrees with the time the message reached us), a number that falls
 // with the flight (108 at 34,000 ft in the morning, 304 on the next flight's departure, 218 three hours on: about 0.8 a minute, which is what
-// a 737 MAX burns in hundreds of pounds: it is read as the fuel on board, but the unit is a guess), the registration and the time of arrival.
+// a 737 MAX burns in hundreds of pounds: it is read as the fuel on board, but the unit is a guess, and no report of this kind is stored now to check it against), the registration and the time of arrival.
 //
 // Label Q2, the arrival time:
 //

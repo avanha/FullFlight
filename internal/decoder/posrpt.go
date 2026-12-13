@@ -14,7 +14,7 @@ import (
 //
 // An optional message number and flight in front (M57ADL0170), then flight number and day of the month, origin
 // and destination, and the tail. Position is degrees and tenths of minutes (N34414 is 34 41.4 N), ALT is a flight
-// level, MCH is Mach in thousandths, FOB fuel on board (units unknown), TME the time in UTC (hhmm; the stations
+// level, MCH is Mach in thousandths, FOB fuel on board (in hundreds of pounds for Delta and in hundreds of kilograms for Fiji Airways: the same A350-900 burn is 2.2 a minute in Delta's and 0.95 in Fiji's, 2.2 times as many, and 100 kg a minute is what an A350-900 burns), TME the time in UTC (hhmm; the stations
 // stamp arrival about three minutes early, so on-time messages arrive at TME minus 3), WND the direction the wind
 // blows from (negative for 180 to 360: -142 is 218) and its speed in knots, OAT in whole degrees C, TAS in knots
 // and ETA at the destination (hhmm, or dashes or blank). Read from samples, not a specification.

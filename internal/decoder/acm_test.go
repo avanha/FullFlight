@@ -91,6 +91,9 @@ func TestBAFSTPositionReport(t *testing.T) {
 	if r.GS == nil || *r.GS != 159 || r.Fields["eta"] != "19:01Z" || r.Fields["temp_c"] != 11 || r.Fields["fuel_left"] != 1380 || r.Fields["fuel_used"] != 15 {
 		t.Errorf("fields %+v gs %v", r.Fields, r.GS)
 	}
+	if !strings.Contains(r.Text, "Fuel left 138.0 t, used 1.5 t") {
+		t.Errorf("the fuel is in tonnes (it is sent in hundreds of kg): %q", r.Text)
+	}
 	if want := "Airline position report EGLL→KMIA 51.464N 0.510W FL019"; !strings.HasPrefix(r.Summary, want) {
 		t.Errorf("summary %q", r.Summary)
 	}

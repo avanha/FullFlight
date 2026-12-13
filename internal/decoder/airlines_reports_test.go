@@ -12,11 +12,11 @@ func TestCathayMovementReports(t *testing.T) {
 		label, text, summary string
 		event, at            string
 	}{
-		{"11", "OUT,V01,CX 110 20261104 1,YSSY,VHHH,2140,2133,2140,  591", "Cathay Pacific CX110 left the gate YSSY→VHHH at 21:33Z", "OUT", "2026-11-04T21:33:00Z"},
-		{"12", "OFF,V01,CX 110 20261104 1,YSSY,VHHH,2140,2206,0638,  583", "Cathay Pacific CX110 took off YSSY→VHHH at 22:06Z", "OFF", "2026-11-04T22:06:00Z"},
-		{"12", "M20ACX0561OFF,V01,CX 561 20261026 1,RJBB,VHHH,0756,0816,1133,  243", "Cathay Pacific CX561 took off RJBB→VHHH at 08:16Z", "OFF", "2026-10-26T08:16:00Z"},
+		{"11", "OUT,V01,CX 110 20261104 1,YSSY,VHHH,2140,2133,2140,  591", "Cathay Pacific CX110 left the gate YSSY→VHHH at 21:33Z (scheduled 21:40Z, 7 minutes early)", "OUT", "2026-11-04T21:33:00Z"},
+		{"12", "OFF,V01,CX 110 20261104 1,YSSY,VHHH,2140,2206,0638,  583", "Cathay Pacific CX110 took off YSSY→VHHH at 22:06Z (scheduled 21:40Z, 26 minutes late)", "OFF", "2026-11-04T22:06:00Z"},
+		{"12", "M20ACX0561OFF,V01,CX 561 20261026 1,RJBB,VHHH,0756,0816,1133,  243", "Cathay Pacific CX561 took off RJBB→VHHH at 08:16Z (scheduled 07:56Z, 20 minutes late)", "OFF", "2026-10-26T08:16:00Z"},
 		// a departure after midnight UTC is on the next day
-		{"12", "OFF,V01,CX 884 20261104 1,VHHH,YSSY,2340,0010,0900,  500", "Cathay Pacific CX884 took off VHHH→YSSY at 00:10Z", "OFF", "2026-11-05T00:10:00Z"},
+		{"12", "OFF,V01,CX 884 20261104 1,VHHH,YSSY,2340,0010,0900,  500", "Cathay Pacific CX884 took off VHHH→YSSY at 00:10Z (scheduled 23:40Z, 30 minutes late)", "OFF", "2026-11-05T00:10:00Z"},
 		{"13", "ONE,V01,CX 111 20261103 1,VHHH,YSSY,1952,  135", "Cathay Pacific CX111 landed VHHH→YSSY at 19:52Z", "ONE", ""},
 		{"31", "ETA,V01,CX 259 20261025 1,VHHH,EGCC,0709,  122", "Cathay Pacific CX259 arrives VHHH→EGCC at 07:09Z", "ETA", ""},
 	} {
@@ -27,6 +27,13 @@ func TestCathayMovementReports(t *testing.T) {
 		if c.event == "OFF" && o.OffAt != o.At {
 			t.Errorf("a takeoff is a departure time: %+v", o)
 		}
+	}
+	// the text says each time once: the late departure and the ETA, and the fuel with its guessed unit
+	if r, _ := Decode(Message{Label: "12", Text: "OFF,V01,CX 879 20261213 1,KSFO,VHHH,1928,1947,1025,  986"}); r.Text != "Cathay Pacific CX879 took off KSFO→VHHH at 19:47Z (scheduled 19:28Z, 19 minutes late)\nETA 10:25Z+1\nfuel 98.6 t" {
+		t.Errorf("%q", r.Text)
+	}
+	if r, _ := Decode(Message{Label: "12", Text: "OFF,V01,CX 884 20261104 1,VHHH,YSSY,2340,0010,0900,  500"}); strings.Contains(r.Text, "+1") {
+		t.Errorf("an ETA later on the clock than the departure is the same day: %q", r.Text)
 	}
 	if _, o := alaska(t, "12", "OFF,V01,CX 110 20261104 1,YSSY,VHHH,2140,2206,0638,  583"); o.Flight != "CX110" || o.Callsign != "CPA110" || o.Origin != "YSSY" || o.Dest != "VHHH" || o.ETA != "0638" {
 		t.Errorf("%+v", o)

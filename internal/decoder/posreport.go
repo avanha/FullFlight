@@ -16,7 +16,7 @@ import (
 // MMDDHHMM in UTC (it has a date, so the time is known even if the message is delivered days late), latitude
 // DDMM, longitude DDDMM, flight level, the direction the wind blows from, wind speed in knots, Mach in
 // thousandths, temperature (M minus, P plus, whole degrees), one digit we cannot explain, and a four digit
-// number that falls steadily through a flight (fuel on board, in hundreds of pounds, to judge by the rate).
+// number that falls steadily through a flight (fuel on board, in hundreds of pounds: UPS's 747-400 N575UP loses 3.3 a minute, 330 lb, 9 tonnes an hour, which is a 747-400's burn; in hundreds of kilograms it would be twice that).
 // One airline sends the minutes with a tenth (N40536W105149 is 40°53.6' N 105°14.9' W).
 // Read from samples, not a specification: messages sent on time match their own clocks to the minute.
 //

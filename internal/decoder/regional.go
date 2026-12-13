@@ -16,6 +16,8 @@ import (
 //
 //	4540, 70681        the fuel on board and the gross weight, in pounds (they fall together by the fuel burned, and the difference, the
 //	                   weight without fuel, is the same all flight and what an E175 with its passengers weighs: it is read as pounds)
+//	                   (checked against the burn: the fuel falls 3,600 a hour, 9 to 10 a nautical mile, in all four aircraft; in pounds that is
+//	                   1,650 kg an hour, an E175's or CRJ-700's cruise burn, and in kilograms it would be twice what they burn)
 //	N 40.309 W 105.041 the position, in degrees (the CRJs write it without the space after the letter: N40.309 W105.041)
 //	17096              the altitude in feet
 //	325, 029           the wind: the direction it blows from and its speed in knots (one digit or more) (it is the difference between the next two)

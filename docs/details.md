@@ -229,7 +229,8 @@ projection at:
   decimal degrees, altitude, the direction the wind blows from, and the wind along the track (positive a tailwind).
 - **British Airways position reports** (label 15, `FST01EGLLKMIAN514642W00050960191380  15 P11C029076265269159  19011015`), every
   five or ten minutes from its Airbus: origin and destination, the position in decimal degrees, the flight level, two numbers that sum to a
-  constant over the flight and so look like the fuel left and used (shown as numbers: their units are not known), the ground speed, the
+  constant over the flight (the fuel left and used, in hundreds of kilograms, shown in tonnes: the fuel left falls 1.9, 1.0 and 0.30 a minute for an A380, an
+  A350-1000 and an A320neo, which is 190, 100 and 30 kg a minute, what each burns in the cruise), the ground speed, the
   estimated arrival (UTC) and the time of the report. The A380's adds the temperature and some groups of digits not understood; the
   short-haul layout has one group that looks like a wind and is not shown. The position, level and ground speed were checked against
   ADS-B for a flight of each; the time is a time of day, so a report held over a day by a station could be placed on the wrong day
@@ -1054,7 +1055,8 @@ times in them join the evidence for a flight's route and departure.
 - **Cathay Pacific movement messages** (read from B-LRM's and 780AA4's flights). Labels `11` (out), `12` (off), `13` (on) and `31` (arrival time):
   `OFF,V01,CX 110 20261104 1,YSSY,VHHH,2140,2206,0638,  583` is flight CX110 of 4 November (leg 1) from Sydney to Hong Kong, scheduled for 21:40,
   off at 22:06, arriving at 06:38, with a number that falls with the flight (591 at the gate, 583 after taxi, 135 on landing: the fuel on board,
-  perhaps in hundreds of kilograms). The out and off are exact times (on the day of the departure, the next if the flight is past midnight), so
+  in hundreds of kilograms: 986 for an A350 leaving San Francisco is 98.6 t; shown in tonnes). The text says how late the out or off was against
+  the schedule (`took off KSFO→VHHH at 19:47Z (scheduled 19:28Z, 19 minutes late)`), the ETA (with `+1` after it when it is earlier on the clock than the departure, as the time bar writes the day after the start: `ETA 10:25Z+1`) and the fuel (`98.6 t`). The out and off are exact times (on the day of the departure, the next if the flight is past midnight), so
   a message delivered days late is placed when it happened; the off is the flight's departure, and the route is a route report. They sometimes
   come behind a message number (`M20ACX0561OFF,V01,...`). The link's own `I11`, `I22` and `GDR` messages on the same labels are not read.
 
@@ -1283,6 +1285,24 @@ and the route beside it. Selecting another message takes the route away, so noth
 blue and dotted; it is never taken for the flight's filed plan. Points the route names that are not fixes (a runway, a derived point such as
 `D173E`) are listed as not placed. `GET /api/plan/{hex}` serves these too (kind `winds`, with `ids`, every message that sent it), and
 `/api/messages` marks the messages with `route_info`.
+
+### How the fuel figures were checked
+
+Several airlines' reports give a fuel figure with no unit. Each was read as a unit and then tested on the stored reports of real aircraft: how fast
+the figure falls in the cruise (per minute, and per nautical mile flown between two reports a few minutes apart) against what that aircraft type burns.
+A figure read in the wrong unit is out by a factor of 2.2 (pounds and kilograms) or 10, which the burn rate shows at once.
+
+| Message | Unit | What it showed |
+|---|---|---|
+| Cathay movement (A350s) | hundreds of kg | takeoff fuel 24 to 102 t for 1,337 to 7,003 nm: 14.5 to 18 kg a nm; landing fuel 7 to 13.5 t. Shown in tonnes |
+| British Airways label 15 | hundreds of kg | fuel falling 190, 100 and 30 kg a minute on an A380, an A350-1000 and an A320neo. Shown in tonnes |
+| Delta position report (A350-900) | hundreds of pounds | 2.2 a minute: 100 kg a minute |
+| Fiji Airways position report (A350-900) | hundreds of kg | 0.95 a minute: 95 kg a minute (2.2 times fewer than Delta's units, the pounds to kilograms ratio) |
+| `*POS` (UPS 747-400) | hundreds of pounds | 3.3 a minute: 9 t an hour |
+| Avianca 787 report | kg | 100 kg a minute (it is sent in kg, rounded to 100) |
+| SkyWest regional (E175, CRJ-700) | pounds | 3,600 an hour: 1,650 kg an hour in pounds, twice an E175's or CRJ's burn if kilograms |
+| NetJets label 10 | not known | 0.27 a minute falling: as hundreds of pounds that is more than a Citation Latitude burns, so it is shown without a unit |
+| WestJet label 12 | hundreds of pounds, a guess | no such report is stored now to test it against |
 
 ## Weather radar
 

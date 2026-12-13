@@ -72,7 +72,7 @@ func parsePCPos(body string, r *Result) {
 // arrival (HHMM) and the time of the report (HHMM). The A380's adds the temperature (P11, M46) and C and five groups of three digits
 // of which the ground speed is the last. The short one has a group of five digits, which looks like a wind (212 degrees, 61 knots).
 // The position, level and ground speed were checked against ADS-B for one flight of each; the groups left unnamed and the units of the
-// fuel are not understood.
+// fuel are hundreds of kilograms: how fast the fuel left falls, from the reports of an A380, an A350-1000 and an A320neo (1.9, 1.0 and 0.30 a minute), is 190, 100 and 30 kg a minute, which is what those three burn in the cruise, and the two figures add up to the fuel at the start.
 var (
 	fstRe      = regexp.MustCompile(`^FST\d\d([A-Z]{4})([A-Z]{4})([NS])(\d{2})(\d{3,4})([EW])(\d{3})(\d{4})([ \d]{3})([ \d]{4})([ \d]{4})(.*?)\s+(\d{2})(\d{2})(\d{2})(\d{2})\s*$`)
 	fstA380Re  = regexp.MustCompile(`^\s*([PM]\d+)C(\d{3})(\d{3})(\d{3})(\d{3})(\d{3})$`)
@@ -120,13 +120,13 @@ func parseFST(body string, r *Result) {
 		r.Fields[k] = v
 	}
 	r.Fields["origin"], r.Fields["dest"] = m[1], m[2]
-	r.Fields["fuel_left"], r.Fields["fuel_used"] = atoi(m[10]), atoi(m[11]) // units not known
+	r.Fields["fuel_left"], r.Fields["fuel_used"] = atoi(m[10]), atoi(m[11]) // hundreds of kilograms
 	r.Fields["gs_kt"] = atoi(gs)
 	r.Fields["eta"] = m[13] + ":" + m[14] + "Z"
 	g := atof(gs)
 	r.GS = &g
-	r.Text = fmt.Sprintf("Position %s at FL%s%s, ground speed %s kt; estimated arrival %s:%sZ at %s\nFuel left %d, used %d (units not known)",
-		latlon(lat, lon), strings.TrimSpace(m[9]), text, gs, m[13], m[14], m[2], atoi(m[10]), atoi(m[11]))
+	r.Text = fmt.Sprintf("Position %s at FL%s%s, ground speed %s kt; estimated arrival %s:%sZ at %s\nFuel left %s, used %s",
+		latlon(lat, lon), strings.TrimSpace(m[9]), text, gs, m[13], m[14], m[2], tonnes(atoi(m[10])), tonnes(atoi(m[11])))
 }
 
 // parseAOC decodes a label-83 airline position report, or the label-16 one above.

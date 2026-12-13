@@ -38,13 +38,14 @@ type OpsReport struct {
 }
 
 type opsParsed struct {
-	rep     OpsReport
-	pos     *Pos
-	wx      *Weather
-	summary string
-	extra   []string // more lines for the message text
-	uplink  bool
-	tail    string // the registration the message names
+	rep      OpsReport
+	pos      *Pos
+	wx       *Weather
+	summary  string
+	extra    []string // more lines for the message text
+	uplink   bool
+	ownTimes bool   // the summary and extra lines already give the times: the generic line of them is left out
+	tail     string // the registration the message names
 }
 
 var spaces = regexp.MustCompile(`\s+`)
@@ -696,7 +697,7 @@ func decodeOps(m Message) (Result, bool) {
 	}
 	r.Summary = p.summary
 	r.Text = p.summary
-	if t := p.rep.times(); t != "" && !strings.Contains(p.summary, t) {
+	if t := p.rep.times(); t != "" && !p.ownTimes && !strings.Contains(p.summary, t) {
 		r.Text += "\n" + t
 	}
 	for _, l := range p.extra {
