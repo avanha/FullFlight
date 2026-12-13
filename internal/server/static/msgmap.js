@@ -126,24 +126,6 @@ function waypointMarker(m, wp, at) {
 // network, so it is put in as text, never as HTML. Returns {open(m), close(), isOpen()}: open again with another message to show that one.
 const VERDICTS = {prompt: 'delivers promptly', sometimes: 'sometimes delivers late', late: 'often delivers late', unknown: 'too few timed messages to say how late'};
 function mpSection(title, rows) {
-  const h = document.createElement('h4');
-  h.textContent = title;
-  const dl = document.createElement('dl');
-  dl.className = 'mpbox';   // each group reads as one block
-  for (const [k, v] of rows.filter(r => r[1] != null && r[1] !== '')) {
-    const dt = document.createElement('dt'), dd = document.createElement('dd');
-    dt.textContent = k;
-    if (v && v.href) {   // a link to another page: the Stations page selects the station named in the address
-      const a = document.createElement('a');
-      a.textContent = v.text; a.href = v.href; a.target = '_blank'; a.rel = 'noopener';
-      dd.append(a);
-    } else dd.textContent = v;
-    dl.append(dt, dd);
-  }
-  return [h, dl];
-}
-
-function mpSection(title, rows) {
   const h = el('h4', '', title), dl = el('dl', 'mpbox');   // each group reads as one block
   for (const [k, v] of rows.filter(r => r[1] != null && r[1] !== '')) {
     const dt = el('dt', '', k), dd = el('dd');
@@ -151,6 +133,8 @@ function mpSection(title, rows) {
       const a = el('a', '', v.text);
       a.href = v.href; a.target = '_blank'; a.rel = 'noopener';
       dd.append(a);
+    } else if (v && v.copy) {   // an identifier: shown with a button that copies it
+      dd.append(el('span', '', v.copy), copyButton(v.copy));
     } else dd.textContent = v;
     dl.append(dt, dd);
   }
@@ -197,7 +181,9 @@ function mountMessagePanel() {
     const ident = [
       ['Direction', m.dir === 'up' ? 'to the aircraft' : m.dir === 'down' ? 'from the aircraft' : m.dir],
       ['Label', m.label], ['Message number', m.msg_num], ['Block', m.block_id],
-      ['Flight', [m.flight, m.callsign].filter(Boolean).join(' \u00b7 ')], ['Aircraft', m.tail],
+      ['Flight', [m.flight, m.callsign].filter(Boolean).join(' \u00b7 ')],
+      // the aircraft the message was fetched for, always: the registration the message names, else the one airframes.io gave, and the address
+      ['Aircraft', (m.tail || m.af_tail) ? {copy: m.tail || m.af_tail} : ''], ['Hex', m.hex ? {copy: m.hex} : ''],
       ['Position', m.lat != null ? `${latlonText(m.lat, m.lon)}${m.alt_ft != null ? ', ' + num(m.alt_ft) + ' ft' : ''}` : ''],
     ];
     const decHead = document.createElement('h4'), kind = document.createElement('span'), decBox = document.createElement('div'), dec = document.createElement('div');

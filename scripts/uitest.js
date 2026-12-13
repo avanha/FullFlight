@@ -1978,7 +1978,7 @@ highlightGroup = null;
   // ===== 8s4. the message details panel: an icon on a message opens how it was received ==========
   {
     const mk = (id, extra) => ({id, t: '2026-10-30T16:10:00Z', kind: 'text_message', summary: 's' + id, raw: 'r', label: 'RA', rx_count: 1, ...extra});
-    t.renderMessages([mk(7001, {kind: 'posrpt', summary: 'Position report KSEA\u2192RCTP 47.393N 122.308W FL023', detail: 'Position report\nlonger text', station: 'KBFI-1', source: 'vdl', freq: 131.55, msg_num: 'M04A', block_id: '7', dir: 'up', rx_count: 3, flight: 'DL782', tail: 'N501DN'}), mk(7002, {station: 'NEW-9'}), mk(7003)]);
+    t.renderMessages([mk(7001, {kind: 'posrpt', summary: 'Position report KSEA\u2192RCTP 47.393N 122.308W FL023', detail: 'Position report\nlonger text', station: 'KBFI-1', source: 'vdl', freq: 131.55, msg_num: 'M04A', block_id: '7', dir: 'up', rx_count: 3, flight: 'DL782', tail: 'N501DN', hex: 'A81A4C'}), mk(7002, {station: 'NEW-9', af_tail: 'N24993', hex: 'A2551D'}), mk(7003)]);
     const btn = id => t.rows.get(id).children.at(-2);
     const panel = document.querySelector('#msgpanel'), body = () => document.querySelector('#mpbody');
     const text = () => { const all = []; const walk = n => { if (n.textContent) all.push(n.textContent); (n.children || []).forEach(walk); }; (body().children || []).forEach(walk); return all.join('|'); };
@@ -1994,9 +1994,13 @@ highlightGroup = null;
     assert.ok(fetchLog.includes('/api/stations'), 'the station list is asked for');
     const link = body().children.flatMap(function w(n) { return [n, ...(n.children || []).flatMap(w)]; }).find(n => n.tag === 'a' && n.textContent === 'KBFI-1');
     assert.ok(link && link.href === '/stations.html#KBFI-1', 'the station name links to its entry on the Stations page');
+    // the aircraft is always in the Message group, with its address, each with a button that copies it
+    assert.ok(got.includes('Aircraft|N501DN|\u{1F4CB}|Hex|A81A4C|\u{1F4CB}'), 'registration and hex with copy buttons: ' + got);
     // a station airframes.io does not list, and a message with none
     await open(7002);
     assert.ok(text().includes("not in airframes.io's list") && !text().includes('KBFI-1'), 'an unlisted station: ' + text());
+    await open(7002);
+    assert.ok(text().includes('Aircraft|N24993|\u{1F4CB}|Hex|A2551D|\u{1F4CB}'), 'a message that names no aircraft still shows it (airframes.io\'s registration and the address): ' + text());
     await open(7003);
     assert.ok(text().includes('not recorded'), 'no station recorded: ' + text());
     // while it is open, choosing another message shows that one; opening a message's notes closes it

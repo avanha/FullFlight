@@ -963,6 +963,7 @@ type messageJSON struct {
 	TimeNote       string         `json:"time_note,omitempty"`
 	TimeUnverified bool           `json:"time_unverified,omitempty"`
 	Mismatch       string         `json:"mismatch,omitempty"`
+	Hex            string         `json:"hex,omitempty"` // the aircraft's address (what it was fetched for)
 	AFTail         string         `json:"af_tail,omitempty"`
 	AFFlight       string         `json:"af_flight,omitempty"`
 	Route          []routeWpJSON  `json:"route,omitempty"`
@@ -1045,7 +1046,7 @@ func (s *Server) messageBase(m store.Message, res *waypoints.Resolver) messageJS
 	j := messageJSON{Undecoded: m.Kind == "unknown" || m.Summary == "MIAM (not decoded)" || strings.HasPrefix(m.Summary, "MIAM data block"), ID: m.ID, T: m.T, Label: m.Label, Kind: m.Kind, Direction: m.Direction, Summary: m.Summary,
 		Detail: m.Detail, Raw: m.Text, Tail: m.Tail, Flight: m.Flight, Callsign: m.Callsign, Station: m.Station, Source: m.SourceType, Freq: m.Freq, MsgNum: m.MsgNum, BlockID: m.BlockID,
 		RxCount: m.RxCount, Lat: m.Lat, Lon: m.Lon, AltFt: m.AltFt, PosT: m.PosT, Suspect: m.Suspect, TimeNote: m.TimeNote, TimeUnverified: m.TimeFlag,
-		Mismatch: m.Mismatch, AFTail: m.AFTail, AFFlight: m.AFFlight}
+		Mismatch: m.Mismatch, Hex: m.Hex, AFTail: m.AFTail, AFFlight: m.AFFlight}
 	if !m.At.IsZero() && !m.At.Equal(m.T) {
 		at := m.At
 		j.At, j.AtBasis = &at, m.AtBasis
