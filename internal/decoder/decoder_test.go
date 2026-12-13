@@ -1670,3 +1670,16 @@ func TestAPositionTimedToTheMinuteIsPlacedHalfAMinuteOn(t *testing.T) {
 		t.Errorf("seconds past the hour: %v", got)
 	}
 }
+
+func TestUnitedExpressPositionReport(t *testing.T) {
+	r, _ := Decode(Message{Label: "32", Text: "P,R,2026-12-13 17:31:33,5952,60100,N41.136 W104.141,34378,004,46,-57,385,428,747,,\n"})
+	if r.Kind != KindPOS || r.Pos == nil || r.Pos.Basis != BasisReceipt || math.Abs(r.Pos.Lat-41.136) > 1e-6 || math.Abs(r.Pos.Lon+104.141) > 1e-6 || *r.Pos.AltFt != 34378 {
+		t.Fatalf("%v %+v", r.Kind, r.Pos)
+	}
+	if r.Fields["fuel"] != 5952 || r.Fields["weight"] != 60100 || r.Fields["wind"] != "004/46" || r.Fields["temp"] != -57 || r.Fields["groundspeed"] != 385 {
+		t.Errorf("%v", r.Fields)
+	}
+	if want := "Position report 41.136N 104.141W FL344, M0.747, 385 kt"; r.Summary != want {
+		t.Errorf("summary %q", r.Summary)
+	}
+}

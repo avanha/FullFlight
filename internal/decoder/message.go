@@ -282,6 +282,9 @@ func decodeOnce(m Message) (Result, error) {
 	if r, ok := decodeNetJets(m); ok {
 		return r, nil
 	}
+	if r, ok := decodeUAExpress(m); ok {
+		return r, nil
+	}
 	if r, ok := decodePDC(m); ok {
 		return r, nil
 	}

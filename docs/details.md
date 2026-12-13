@@ -191,6 +191,10 @@ the 31st. Formats that carry their own full date and time are therefore placed a
   (fuel on board and its burn, by the rate) and the next three fixes along the route, nearest first (a runway or dashes near the ground). The fixes are placed on the map
   from the navigation database as an FMS report's are, in the "on its route" style, and without times: the ones after two of them do not agree with the distances. It has no time of its own, so it is placed at when it
   was received. Read from 56 reports of one aircraft (N967QS), not a specification.
+- **United Express, label 32** (`P,R,2026-12-13 17:31:33,5952,60100,N41.136 W104.141,34378,004,46,-57,385,428,747,,`, every few minutes) carries its own
+  time, two figures that fall through the flight (fuel on board and gross weight, by how they change), the position in decimal degrees, the altitude in feet, the wind
+  (from 004 degrees at 46 knots), the temperature, ground speed, true airspeed and Mach in thousandths. The speeds agree with the wind and temperature. It is placed at when it was received (it arrives within seconds of its time).
+  Read from 92 reports of one aircraft (N743SK), not a specification. The same aircraft's labels 12 and 47 (`P,R,time,fuel,R,N38.798 W104.700,` at the gate) are not read.
 - **POSRPT** (label 80, Delta and Fiji Airways: `3N01 POSRPT 0039/30 KLAX/ZSPD .N501DN`, then `/POS N34414W119598/ALT 252/MCH
   759/FOB 2022` and `/TME 1941/WND 239 032/OAT -029/TAS 0462/ETA 0925`) gives position in degrees and tenths of minutes, flight
   level, Mach, wind (a negative direction is 180 to 360, so -142 is 218), temperature, and the origin and destination, which
@@ -1421,7 +1425,7 @@ ends the solid line, and the dotted grey estimate takes over across a silence.
 **The legend** shows each source as its dot with a line out of each side, and has two radio buttons: **Unified track** or **Track
 by source** (a line per source in its own dash style, broken at that source's own silences). The choice is remembered. A source's
 checkbox shows or hides its dots and, in the unified view, takes its fixes out of the line too. The airlines' own position reports (`*POS`,
-`POSRPT`, `POSA1`, and NetJets' label 10) are one source, **Operator position**: one row, one colour, one switch. The reports keep their own kinds and
+`POSRPT`, `POSA1`, NetJets' label 10 and United Express' label 32) are one source, **Operator position**: one row, one colour, one switch. The reports keep their own kinds and
 formats in the message list and the hover.
 
 **Dots, messages and the plane.** Click a dot on the map and its message is selected in the list (and scrolled to); click a
