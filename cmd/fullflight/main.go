@@ -39,7 +39,7 @@ func main() {
 	confirm := flag.Bool("confirm", false, "with -purge-older-than: really delete")
 	redecode := flag.Bool("redecode", false, "re-decode all stored messages with the current decoder, then exit")
 	backfillDay := flag.String("backfill", "", "read the cached adsb.lol archive of this day (YYYY-MM-DD) and add the positions of every aircraft we hold anything for, then exit; stop the app first")
-	fetchNav := flag.Bool("fetch-navdata", false, "download the optional waypoint database (FlightGear's, GPL, from 2013) into the navdata directory, then exit")
+	fetchNav := flag.Bool("fetch-navdata", false, "download the optional waypoint database (FlightGear's, GPL, from 2013, and the FAA's current US fixes) into the navdata directory, then exit")
 	flag.Parse()
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
 
@@ -56,12 +56,16 @@ func main() {
 			log.Error("fetching the navigation database", "err", err)
 			os.Exit(1)
 		}
+		if err := navdata.FetchFAA(ctx, client, navdata.FAABase, version.UserAgent(), cfg.Navdata.Dir, time.Now(), os.Stdout); err != nil {
+			log.Error("fetching the FAA's fixes (the rest was fetched)", "err", err)
+			os.Exit(1)
+		}
 		nav, err := navdata.Load(cfg.Navdata.Dir)
 		if err != nil {
 			log.Error("the downloaded navigation database is unusable", "err", err)
 			os.Exit(1)
 		}
-		fmt.Printf("done: %s (cycle %s, %d fixes, %d navaids)\n", cfg.Navdata.Dir, nav.Cycle, nav.Fixes, nav.Navaid)
+		fmt.Printf("done: %s (cycle %s, %d fixes, %d navaids; the FAA's cycle %s, %d fixes)\n", cfg.Navdata.Dir, nav.Cycle, nav.Fixes, nav.Navaid, nav.FAACycle, nav.FAAFixes)
 		return
 	}
 	if err := os.MkdirAll(filepath.Dir(cfg.DBPath), 0o700); err != nil {

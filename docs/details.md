@@ -885,7 +885,12 @@ name gets coordinates from the most trustworthy source that has them:
 2. **The navigation database** (exact), if it fits the flight: not behind the aircraft, no nearer than the next fix, within 60 nm
    of our own estimate. `fullflight -fetch-navdata` downloads FlightGear's X-Plane-format `fix.dat.gz`/`nav.dat.gz` into
    `data/navdata/`. It is GPL data from **2013**, so it misses newer waypoints (about half of the names on Cathay's Pacific
-   routes) and some names have been reused (KADAB is 44 nm behind B-LRD in it). It is kept out of git and the app works without it.
+   routes) and some names have been reused (KADAB is 44 nm behind B-LRD in it). The same command also downloads the **FAA's list of US fixes**
+   (`FIX_BASE.csv` from the 28-day NASR subscription, free; about 4 MB, taken from the cycle in force, or the one before if the newest is not posted yet) as
+   `faa_fix.csv.gz`. It has the 70,000 fixes the FAA names, newer ones included (LPINE, ELDRA, TOTOE), and where it names a fix its place replaces the old data's
+   for that name in the US and its territories (MUKPE is in Colorado, not Oregon); a name outside that area, and any navaid, keeps the old place. The hover
+   says which: `from nav db (2013, US 2026 src)`. Run the command again every few months (the cycles come every 28 days, but fixes change slowly). It is kept
+   out of git and the app works without it.
 3. **An estimate** (dashed): a passed fix interpolated along the aircraft's own track at the reported time; the next fix projected
    from the report's position, speed and track by its ETA. The fix after next has no time, so without 1 or 2 it is not placed.
 

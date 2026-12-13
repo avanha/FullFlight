@@ -35,6 +35,9 @@ type DB struct {
 	Fixes  int                // fix.dat entries loaded
 	Navaid int                // nav.dat entries loaded
 	Cycle  string             // AIRAC-style cycle of the data, e.g. "2013.10", if the header gave one
+	// the FAA's list of US fixes, if there is one (faa.go): how many, and the day its cycle took effect, "2026-11-26"
+	FAAFixes int
+	FAACycle string
 }
 
 type named struct {
@@ -164,6 +167,17 @@ func Load(dir string) (*DB, error) {
 		if err != nil {
 			return nil, err
 		}
+	}
+	// the FAA's list comes last: its places win over the old data's for the names it has
+	if r, err := open(filepath.Join(dir, strings.TrimSuffix(FAAFile, ".gz"))); err == nil {
+		found = true
+		err = parseFAAFix(d, io.LimitReader(r, MaxFileBytes))
+		r.Close()
+		if err != nil {
+			return nil, err
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return nil, err
 	}
 	if !found {
 		return nil, os.ErrNotExist

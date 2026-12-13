@@ -139,8 +139,14 @@ func (r *Resolver) database(w *Waypoint, e store.FixEntry, ref [2]float64, fl st
 
 // srcYear is the year of the downloaded database, as the hover names it ("2013 src").
 func srcYear(d *navdata.DB) string {
-	if d == nil || len(d.Cycle) < 4 {
+	if d == nil || (len(d.Cycle) < 4 && d.FAACycle == "") {
 		return "downloaded"
+	}
+	if d.FAACycle != "" {
+		if len(d.Cycle) < 4 {
+			return "FAA " + d.FAACycle[:4]
+		}
+		return d.Cycle[:4] + ", US " + d.FAACycle[:4] // the FAA's list overrides the old data in the US
 	}
 	return d.Cycle[:4]
 }
