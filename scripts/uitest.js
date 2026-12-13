@@ -2023,14 +2023,24 @@ highlightGroup = null;
     assert.ok(fetchLog.includes('/api/stations'), 'the station list is asked for');
     const link = body().children.flatMap(function w(n) { return [n, ...(n.children || []).flatMap(w)]; }).find(n => n.tag === 'a' && n.textContent === 'KBFI-1');
     assert.ok(link && link.href === '/stations.html#KBFI-1', 'the station name links to its entry on the Stations page');
-    // the aircraft is always in the Message group, with its address, each with a button that copies it
-    assert.ok(got.includes('Aircraft|N501DN|\u{1F4CB}|Hex|A81A4C|\u{1F4CB}'), 'registration and hex with copy buttons: ' + got);
+    // the aircraft is always one row in the Message group: registration \u00b7 hex, each copied by a double click, and ??? for one not known
+    assert.ok(got.includes('Aircraft|N501DN| \u00b7 |A81A4C|'), 'registration and hex on one row: ' + got);
+    {   // a double click copies each, as in the target list
+      const nodes = body().children.flatMap(function w(n) { return [n, ...(n.children || []).flatMap(w)]; });
+      const ids = nodes.filter(n => n.title === 'Double-click to copy' && ['N501DN', 'A81A4C'].includes(n.textContent));
+      assert.deepStrictEqual(ids.map(n => n.textContent), ['N501DN', 'A81A4C'], 'both can be double clicked');
+      calls.copied.length = 0;
+      await ids[1].ondblclick({stopPropagation() {}});
+      assert.strictEqual(JSON.stringify(calls.copied), '["A81A4C"]');
+      calls.copied.length = 0;
+    }
     // a station airframes.io does not list, and a message with none
     await open(7002);
     assert.ok(text().includes("not in airframes.io's list") && !text().includes('KBFI-1'), 'an unlisted station: ' + text());
     await open(7002);
-    assert.ok(text().includes('Aircraft|N24993|\u{1F4CB}|Hex|A2551D|\u{1F4CB}'), 'a message that names no aircraft still shows it (airframes.io\'s registration and the address): ' + text());
+    assert.ok(text().includes('Aircraft|N24993| \u00b7 |A2551D'), 'a message that names no aircraft still shows it (airframes.io\'s registration and the address): ' + text());
     await open(7003);
+    assert.ok(text().includes('Aircraft|???| \u00b7 |???|'), 'neither the registration nor the address known: ' + text());
     assert.ok(text().includes('not recorded'), 'no station recorded: ' + text());
     // while it is open, choosing another message shows that one; opening a message's notes closes it
     t.rows.get(7001).onclick(); await settle();

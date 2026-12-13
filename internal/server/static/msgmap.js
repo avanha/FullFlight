@@ -133,8 +133,11 @@ function mpSection(title, rows) {
       const a = el('a', '', v.text);
       a.href = v.href; a.target = '_blank'; a.rel = 'noopener';
       dd.append(a);
-    } else if (v && v.copy) {   // an identifier: shown with a button that copies it
-      dd.append(el('span', '', v.copy), copyButton(v.copy));
+    } else if (v && v.copy) {   // identifiers, side by side with a dot between: a double click copies one, unless it is not known (???)
+      v.copy.forEach((id, i) => {
+        if (i) dd.append(el('span', '', ' \u00b7 '));
+        dd.append(id ? copyable(id) : el('span', '', '???'));
+      });
     } else dd.textContent = v;
     dl.append(dt, dd);
   }
@@ -183,7 +186,7 @@ function mountMessagePanel() {
       ['Label', m.label], ['Message number', m.msg_num], ['Block', m.block_id],
       ['Flight', [m.flight, m.callsign].filter(Boolean).join(' \u00b7 ')],
       // the aircraft the message was fetched for, always: the registration the message names, else the one airframes.io gave, and the address
-      ['Aircraft', (m.tail || m.af_tail) ? {copy: m.tail || m.af_tail} : ''], ['Hex', m.hex ? {copy: m.hex} : ''],
+      ['Aircraft', {copy: [m.tail || m.af_tail, m.hex]}],   // as the target list has them, the registration first, then the address: ??? for one we do not have
       ['Position', m.lat != null ? `${latlonText(m.lat, m.lon)}${m.alt_ft != null ? ', ' + num(m.alt_ft) + ' ft' : ''}` : ''],
     ];
     const decHead = document.createElement('h4'), kind = document.createElement('span'), decBox = document.createElement('div'), dec = document.createElement('div');
