@@ -801,20 +801,27 @@ highlightGroup = null;
     const plain = {id: 8802, t: sent, kind: 'wind_forecast', summary: 'Winds at FL410', raw: 'x', label: 'H1', rx_count: 1};
     planData.push({id: 8801, ids: [8800, 8801], t: sent, kind: 'winds', detail: 'route of a request for winds at FL410/390', points: [
       {name: 'KYLLE', lat: 43.4, lon: -126.6, kind: 'fix'}, {name: 'KAMPR', lat: 40.7, lon: -109, kind: 'fix'}, {name: 'SIGNE', lat: 39.5, lon: -104.9, kind: 'fix'}], missing: ['RW16L']});
+    // a route sent to the aircraft is drawn the same way, and is not the filed plan either
+    const uplink = {id: 8803, t: sent, kind: 'route_uplink', summary: 'Route sent to the aircraft: 3 points KYLLE \u2192 SIGNE', raw: '- #MDPOS/RF..', label: 'H1', rx_count: 1, route_info: true};
+    planData.push({id: 8803, ids: [8803], t: sent, kind: 'route', detail: 'route sent to the aircraft', points: [
+      {name: 'KYLLE', lat: 43.4, lon: -126.6, kind: 'fix'}, {name: 'KAMPR', lat: 40.7, lon: -109, kind: 'fix'}, {name: 'SIGNE', lat: 39.5, lon: -104.9, kind: 'fix'}], missing: []});
     const keep = msgs.slice();
-    msgs.splice(0, msgs.length, winds, plain);
+    msgs.splice(0, msgs.length, winds, plain, uplink);
     await t.showTrack(t.watches()[0], false);
     const chip = id => t.rows.get(id).children.find(c => c.className === 'routechip');
     assert.ok(chip(8801) && /select it to draw/.test(chip(8801).title), 'the message with a route is marked');
     assert.ok(!chip(8802), 'one without is not');
     { const kids = t.rows.get(8801).children, ki = kids.findIndex(c => c.className === 'kind'); assert.strictEqual(kids[ki + 1].className, 'routechip', 'the route bubble is right after the kind bubble'); }
-    assert.strictEqual(t.planGroup.items.length, 0, 'a request for winds is not the flight\'s plan');
+    assert.strictEqual(t.planGroup.items.length, 0, 'a request for winds, or a route sent to the aircraft, is not the flight\'s plan');
     const highlight = vm.runInContext('highlight', ctx);
     assert.strictEqual(highlight.items.length, 0, 'nothing is drawn until it is selected');
     t.pickMessage(8801); await wait();
     const line = highlight.items.find(l => l.ll && l.ll.length === 3);
     assert.ok(line && line.o.color === '#1971c2', 'selecting it draws the route: ' + highlight.items.length);
     assert.ok(highlight.items.filter(l => l.tooltip).some(l => /not placed: RW16L/.test(JSON.stringify(l.tooltip))), 'and says which point it could not place');
+    t.pickMessage(8803); await wait();
+    assert.ok(highlight.items.some(l => l.ll && l.ll.length === 3 && l.o.color === '#1971c2'), 'a route sent to the aircraft is drawn too');
+    assert.ok(highlight.items.filter(l => l.tooltip).some(l => /route sent to the aircraft/.test(JSON.stringify(l.tooltip))), 'and says what it is');
     t.pickMessage(8802); await wait();
     assert.ok(!highlight.items.some(l => l.ll && l.ll.length === 3), 'selecting another message takes it away');
     msgs.splice(0, msgs.length, ...keep); planData.length = 0;

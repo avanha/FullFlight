@@ -24,7 +24,7 @@ type planJSON struct {
 	ToName   string             `json:"to_name,omitempty"`
 	Points   []flightplan.Point `json:"points"`
 	Missing  []string           `json:"missing,omitempty"` // fixes whose position we could not find
-	Kind     string             `json:"kind,omitempty"`    // "clearance": an oceanic clearance, the route over the ocean only, not a flight plan; "pdc": a pre-departure clearance; "winds": the route a request for winds names
+	Kind     string             `json:"kind,omitempty"`    // "clearance": an oceanic clearance, the route over the ocean only, not a flight plan; "pdc": a pre-departure clearance; "winds": the route a request for winds names; "route": a route sent to the aircraft
 	Detail   string             `json:"detail,omitempty"`  // a clearance's track, level and entry
 	IDs      []int64            `json:"ids,omitempty"`     // every message that sent it (a plan is sent again, and heard by more than one station)
 }
@@ -137,19 +137,38 @@ func (s *Server) plans(w http.ResponseWriter, r *http.Request) {
 			out = append(out, planJSON{ID: m.ID, T: at, Callsign: c.Callsign, From: c.Origin, To: c.Dest, Points: pts, Missing: missing, Kind: "pdc", Detail: detail, IDs: []int64{m.ID}})
 			continue
 		}
-		if m.Kind == "wind_forecast" {
-			// A request for winds names the route the flight computer is flying (the fixes it wants winds at): the route ahead, which we may have no
-			// flight plan for. It is drawn when that message is selected; it is not the flight's filed plan.
+		if m.Kind == "wind_forecast" || m.Kind == "route_uplink" {
+			// A request for winds names the route the flight computer is flying (the fixes it wants winds at), and a route uplink is that route sent
+			// to it: the route ahead, which we may have no flight plan for. It is drawn when that message is selected; it is not the flight's filed plan.
 			var d struct {
 				Fields struct {
-					PWI *decoder.PWI `json:"pwi"`
+					PWI   *decoder.PWI         `json:"pwi"`
+					Route *decoder.RouteUplink `json:"route"`
 				} `json:"fields"`
 			}
-			if json.Unmarshal([]byte(m.Decoded), &d) != nil || d.Fields.PWI == nil || d.Fields.PWI.What != "request" {
+			if json.Unmarshal([]byte(m.Decoded), &d) != nil {
+				continue
+			}
+			var names []string
+			kind, detail := "winds", "route of a request for winds"
+			switch {
+			case d.Fields.PWI != nil && d.Fields.PWI.What == "request":
+				names = d.Fields.PWI.Route
+				levels := make([]string, 0, len(d.Fields.PWI.ReqFLs))
+				for _, fl := range d.Fields.PWI.ReqFLs {
+					levels = append(levels, fmt.Sprint(fl))
+				}
+				if len(levels) > 0 {
+					detail += " at FL" + strings.Join(levels, "/")
+				}
+			case d.Fields.Route != nil:
+				names = d.Fields.Route.Route
+				kind, detail = "route", "route sent to the aircraft"
+			default:
 				continue
 			}
 			plan := &flightplan.Plan{}
-			for _, name := range d.Fields.PWI.Route {
+			for _, name := range names {
 				if name == "" {
 					continue
 				}
@@ -174,22 +193,14 @@ func (s *Server) plans(w http.ResponseWriter, r *http.Request) {
 			}
 			pts, missing := flightplan.Resolve(plan, withAirports, airport)
 			pts, missing, _ = dropDetours(pts, missing)
-			key := "winds|" + routeKey(plan)
+			key := kind + "|" + routeKey(plan)
 			if k, dup := seen[key]; dup {
 				out[k].T, out[k].ID = m.T, m.ID
 				out[k].IDs = append(out[k].IDs, m.ID)
 				continue
 			}
-			levels := make([]string, 0, len(d.Fields.PWI.ReqFLs))
-			for _, fl := range d.Fields.PWI.ReqFLs {
-				levels = append(levels, fmt.Sprint(fl))
-			}
-			detail := "route of a request for winds"
-			if len(levels) > 0 {
-				detail += " at FL" + strings.Join(levels, "/")
-			}
 			seen[key] = len(out)
-			out = append(out, planJSON{ID: m.ID, T: m.T, Points: pts, Missing: missing, Kind: "winds", Detail: detail, IDs: []int64{m.ID}})
+			out = append(out, planJSON{ID: m.ID, T: m.T, Points: pts, Missing: missing, Kind: kind, Detail: detail, IDs: []int64{m.ID}})
 			continue
 		}
 		if m.Kind != "flight_plan" && m.Kind != "fms_position" { // (an FMS report carries its plan)

@@ -1672,3 +1672,27 @@ func TestAPositionTimedToTheMinuteIsPlacedHalfAMinuteOn(t *testing.T) {
 		t.Errorf("seconds past the hour: %v", got)
 	}
 }
+
+// A route sent to the aircraft's flight computer (N24993, RJAA→KDEN): `POS/RF` and the fixes. The blocks of a long one each begin with the header
+// again, and a block can end inside a name (BJETN.J + EEPR = JEEPR); the last four characters are a checksum.
+func TestRouteUplink(t *testing.T) {
+	r, err := Decode(Message{Label: "H1", Dir: Uplink, Text: "- #MDPOS/RFAVBET.LEPKI.N37000E160000.N38000E170000.N39000W180000.N39000W170000.N40000W160000.N41000W150000.N43000W140000.KYLLE.OED.LKV.BAM.SPRUZ.BVL.TCH.KAMPR.GRAYZ.BYYKE.BIVVY.VESTL.LONGZ.FLNEL.BEOND.SWAYN.KAILE.BJETN.J- #MDEEPR.JOBOB.KUURT.KIKME.LEETS.RW16L.D173E.SIGNE4A1D"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, _ := r.Fields["route"].(RouteUplink)
+	if r.Kind != KindRoute || r.Dir != Uplink || len(p.Route) != 35 {
+		t.Fatalf("%v %v, %d points: %v", r.Kind, r.Dir, len(p.Route), p.Route)
+	}
+	if p.Route[0] != "AVBET" || p.Route[2] != "N37000E160000" || p.Route[27] != "JEEPR" || p.Route[34] != "SIGNE" {
+		t.Errorf("route %v", p.Route)
+	}
+	if want := "Route sent to the aircraft: 35 points AVBET → SIGNE"; r.Summary != want {
+		t.Errorf("summary = %q", r.Summary)
+	}
+	// a block that ended inside a name, and a route that crosses the date line in coordinates
+	r, _ = Decode(Message{Label: "H1", Dir: Uplink, Text: "- #MDPOS/RFN27000W180000.N25000E170000.N23000E160000.ATIGO.VH7- #MD27.HH741.HH742.LIMES61C5"})
+	if p, _ = r.Fields["route"].(RouteUplink); r.Kind != KindRoute || strings.Join(p.Route, " ") != "N27000W180000 N25000E170000 N23000E160000 ATIGO VH727 HH741 HH742 LIMES" {
+		t.Errorf("%v %v", r.Kind, p.Route)
+	}
+}

@@ -1734,6 +1734,37 @@ func TestWindRequestRouteIsServedAndMarked(t *testing.T) {
 	}
 }
 
+// A route sent to the aircraft is served as a route of its own, like the one a request for winds names, and its message is marked as carrying one.
+func TestRouteUplinkIsServedAndMarked(t *testing.T) {
+	st, _ := store.Open(":memory:")
+	defer st.Close()
+	now := time.Date(2026, 12, 13, 18, 0, 0, 0, time.UTC)
+	nav := navdata.New()
+	nav.Add("KYLLE", navdata.Point{Lat: 43.44, Lon: -126.66, Kind: "fix"})
+	nav.Add("SIGNE", navdata.Point{Lat: 39.50, Lon: -104.92, Kind: "fix"})
+	dec := `{"fields":{"route":{"route":["N41000W140000","KYLLE","RW16L","SIGNE"]}}}`
+	st.AddMessage(store.Message{ID: 1, Hex: "A2551D", T: now.Add(-60 * time.Minute), Label: "H1", Text: "- #MDPOS/RF..", Kind: "route_uplink", Decoded: dec})
+	ts := httptest.NewServer((&Server{Store: st, Nav: nav, Now: func() time.Time { return now }}).Handler())
+	defer ts.Close()
+	_, body := do(t, "GET", ts.URL+"/api/plan/A2551D", "")
+	var plans []struct {
+		Kind, Detail string
+		IDs          []int64
+		Missing      []string
+		Points       []struct{ Name string }
+	}
+	if err := json.Unmarshal([]byte(body), &plans); err != nil || len(plans) != 1 {
+		t.Fatalf("%v: %s", err, body)
+	}
+	if p := plans[0]; p.Kind != "route" || p.Detail != "route sent to the aircraft" || len(p.Points) != 3 || p.Points[2].Name != "SIGNE" || len(p.IDs) != 1 || strings.Join(p.Missing, " ") != "RW16L" {
+		t.Errorf("%+v", p)
+	}
+	_, body = do(t, "GET", ts.URL+"/api/messages/A2551D", "")
+	if !strings.Contains(body, `"route_info":true`) {
+		t.Errorf("not marked: %s", body)
+	}
+}
+
 // A pre-departure clearance is served as its own route, from the origin airport along the cleared fixes, with no destination
 // point, and counts from the day and time it was issued, not from when a station delivered it.
 func TestPreDepartureClearanceIsServedAsItsOwnRoute(t *testing.T) {

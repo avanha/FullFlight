@@ -79,7 +79,7 @@ Then:
   reports, are read for the route, the positions and the wind. [Plans](docs/details.md#fms-plan-reports) · [Observations](docs/details.md#airline-operations-messages)
 - **Clearances.** Oceanic clearances and Qantas pre-departure clearances are decoded and drawn as their own layer.
   [Oceanic](docs/details.md#oceanic-clearances) · [Pre-departure](docs/details.md#pre-departure-clearances)
-- **Flight plans and predicted winds** are decoded; the plan is drawn and the projection follows it, and a message that carries a route (a plan, a clearance, a request for winds) is marked and draws it when selected.
+- **Flight plans and predicted winds** are decoded; the plan is drawn and the projection follows it, and a message that carries a route (a plan, a clearance, a request for winds, a route sent to the aircraft) is marked and draws it when selected.
   [Plans](docs/details.md#flight-plans) · [Winds](docs/details.md#predicted-winds) · [Routes in messages](docs/details.md#the-route-a-message-carries)
 - **Re-decoding.** After a decoder change, `fullflight -redecode` rebuilds stored messages from their raw text.
 

@@ -25,6 +25,7 @@ const (
 	KindAOC        Kind = "aoc_position"
 	KindDeparture  Kind = "departure_report"
 	KindPWI        Kind = "wind_forecast"
+	KindRoute      Kind = "route_uplink"
 	KindOps        Kind = "ops_report"
 	KindText       Kind = "text_message"
 	KindClearance  Kind = "oceanic_clearance"
@@ -262,6 +263,9 @@ func decodeOnce(m Message) (Result, error) {
 		return r, nil
 	}
 	if r, ok := decodePWI(m); ok {
+		return r, nil
+	}
+	if r, ok := decodeRouteUplink(m); ok {
 		return r, nil
 	}
 	if r, ok := decodeOps(m); ok {
