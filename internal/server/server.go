@@ -2,6 +2,7 @@
 package server
 
 import (
+	"context"
 	"crypto/subtle"
 	"database/sql"
 	"embed"
@@ -48,8 +49,14 @@ type Server struct {
 	HeardIdent   string                                  // the name of your own station
 	HeardOthers  func(ident string) (HeardSource, error) // the tracker of another station the Heard page is asked about (?station=); nil: none
 
+	NavUpdate func(ctx context.Context) (*navdata.DB, error) // fetches the FAA's current fixes and loads the database again (the Fixes tab's button); nil: not offered
+
 	WeatherDir       string // where recorded radar tiles are kept; empty serves none
 	WeatherRecording bool   // the recorder is on
+
+	navMu    sync.RWMutex // Nav is replaced by an update (navdata.go); these are what it keeps
+	navBusy  bool
+	navTried time.Time
 
 	usageMu  sync.Mutex // the size of the database, remembered for a while (see usage)
 	usageAt  time.Time
@@ -87,6 +94,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("PUT /api/flights/{hex}/join", s.setFlightJoin)
 	mux.HandleFunc("GET /api/plan/{hex}", s.plans)
 	mux.HandleFunc("GET /api/fixes", s.fixes)
+	mux.HandleFunc("GET /api/navdata", s.navStatus)
+	mux.HandleFunc("POST /api/navdata/update", s.navUpdate)
 	mux.HandleFunc("GET /api/airports", s.airports)
 	mux.HandleFunc("GET /api/stats", s.stats)
 	mux.HandleFunc("GET /api/heard", s.heard)
@@ -1073,7 +1082,7 @@ func (s *Server) messages(w http.ResponseWriter, r *http.Request) {
 		fail(w, 500, err.Error())
 		return
 	}
-	res := &waypoints.Resolver{Store: s.Store, Nav: s.Nav}
+	res := &waypoints.Resolver{Store: s.Store, Nav: s.nav()}
 	out := make([]messageJSON, 0, len(ms))
 	var segs []flights.Segment // worked out when a message needs them
 	assembled := assembleBlocks(ms)
@@ -1156,7 +1165,7 @@ func (s *Server) routeWaypoints(raw string) []routeWpJSON {
 		if kind != "fixed" {
 			if n, ok := s.Store.FixNameAt(w.Lat, w.Lon, nameTolDeg); ok {
 				j.Name, j.NameSrc = n, "learned"
-			} else if n, ok := s.Nav.Near(w.Lat, w.Lon, nameTolNM); ok {
+			} else if n, ok := s.nav().Near(w.Lat, w.Lon, nameTolNM); ok {
 				j.Name, j.NameSrc = n, "database"
 			}
 		}

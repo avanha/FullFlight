@@ -203,7 +203,9 @@ func main() {
 	fetcher := &datalink.Fetcher{Store: st, Source: afClient, Search: afClient, Log: log}
 	go fetcher.Run(ctx)
 
-	api := &server.Server{Store: st, Nav: nav, Username: cfg.Auth.Username, Password: cfg.Auth.Password, StationList: afClient}
+	api := &server.Server{Store: st, Nav: nav, NavUpdate: func(ctx context.Context) (*navdata.DB, error) {
+		return navdata.Update(ctx, &http.Client{Timeout: 3 * time.Minute}, navdata.DefaultBase, navdata.FAABase, version.UserAgent(), cfg.Navdata.Dir, time.Now(), nil)
+	}, Username: cfg.Auth.Username, Password: cfg.Auth.Password, StationList: afClient}
 	decodeHeard := func(hex string, raw airframes.Message) (store.Message, bool) { return datalink.Decode(st, hex, raw) }
 	// Any other station, from the Stations page's link: followed while someone looks at it, a few at a time.
 	others := &heard.Pool{New: func(ident string) *heard.Tracker {

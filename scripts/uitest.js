@@ -109,12 +109,14 @@ const msgs = [
 let postReply = null, lastPostBody = null;
 let radarList = {recording: true, zoom: 7, frames: []}, radarListFails = false;   // GET /api/weather/radar
 let putReply = {status: 200, body: {}}, lastPut = null;   // PUT /api/flights/{hex}/route
+let navReply = null;   // GET /api/navdata
 const fetchLog = [];
 global.fetch = async (url, opts) => {
   fetchLog.push(url);
   if (opts && opts.method === 'PUT') { lastPut = {url, body: JSON.parse(opts.body)}; return { status: putReply.status, ok: putReply.status < 400, json: async () => putReply.body }; }
   if (opts && opts.method === 'POST') { lastPostBody = JSON.parse(opts.body); return { status: postReply.status, ok: postReply.status < 400, json: async () => postReply.body }; }
   if (url === '/api/weather/radar') { if (radarListFails) throw new Error('offline'); return { status: 200, ok: true, json: async () => JSON.parse(JSON.stringify(radarList)) }; }
+  if (url === '/api/navdata') return { status: 200, ok: true, json: async () => navReply };
   if (url === '/api/stations') return { status: 200, ok: true, json: async () => ({stations: [{ident: 'KBFI-1', known: true, lat: 47.53, lon: -122.3, country: 'United States', nearest_airport: 'KBFI', application: 'dumpvdl2', source_type: 'vdl', verdict: 'late', median_s: 5400}]}) };
   if (/^\/api\/weather\/radar\/\d+\/tiles$/.test(url)) return { status: 200, ok: true, json: async () => ({z: 7, tiles: [[100, 60], [101, 60]], none: [[102, 60]], clear: [[101, 60]]}) };
   const body = url.startsWith('/api/watches') ? [watch] : url.startsWith('/api/track') ? pts : url.startsWith('/api/messages') ? msgs : url.startsWith('/api/flights') ? flightData.filter(sg => !/hours=96\b/.test(url) || Date.parse(sg.end) >= Date.now() - 96 * 3600e3) : url.startsWith('/api/plan') ? planData : url.startsWith('/api/airports') ? airportData : null;
@@ -2204,5 +2206,32 @@ highlightGroup = null;
   assert.match(byId['#msgs'].innerHTML, /No messages yet/);
   assert.strictEqual(document.querySelector('#notespanel').hidden, true, 'the notes panel of the previous aircraft is closed');
   flightData.length = 0; planData.length = 0;
+
+  // 10. an out-of-date navigation database is flagged on the Fixes tab, which has the button that fetches the FAA's list
+  {
+    const tab = () => byId['#tabfixes'], note = () => byId['#navnote'], btn = () => byId['#navupdate'];
+    navReply = {stale: false, current_cycle: '2026-11-26', can_update: true, faa_cycle: '2026-11-26'};
+    await vm.runInContext('loadNavStatus()', ctx);
+    assert.strictEqual(tab().textContent, 'Fixes', 'a current database has no warning'); assert.strictEqual(note().hidden, true);
+    navReply = {stale: true, why: 'It has no list of US fixes from the FAA, so newer fixes are missing.', can_update: true, current_cycle: '2026-11-26'};
+    await vm.runInContext('loadNavStatus()', ctx);
+    assert.match(tab().textContent, /Fixes \u26a0/); assert.match(tab().title, /out of date: It has no list/);
+    assert.strictEqual(note().hidden, false); assert.match(byId['#navwhy'].textContent, /out of date\. It has no list/);
+    assert.strictEqual(btn().hidden, false, 'the button is offered');
+    // a refused or failed update says why and leaves the button
+    postReply = {status: 502, body: {error: 'the FAA did not answer'}};
+    await btn().onclick(); await tick();
+    assert.match(byId['#navwhy'].textContent, /did not answer/); assert.strictEqual(btn().hidden, false); assert.ok(!btn().disabled);
+    assert.match(tab().textContent, /\u26a0/, 'still flagged');
+    // one that works clears the warning
+    postReply = {status: 200, body: {stale: false, current_cycle: '2026-11-26', faa_cycle: '2026-11-26', can_update: true}};
+    await btn().onclick(); await tick();
+    assert.strictEqual(tab().textContent, 'Fixes'); assert.strictEqual(note().hidden, true); assert.strictEqual(btn().hidden, true);
+    // with nothing to fetch with the warning stays but there is no button
+    navReply = {stale: true, why: 'There is no navigation database.', can_update: false, current_cycle: '2026-11-26'};
+    await vm.runInContext('loadNavStatus()', ctx);
+    assert.strictEqual(note().hidden, false); assert.strictEqual(btn().hidden, true);
+    navReply = null;
+  }
   console.log('UI behaviour checks passed');
 })().catch(e => { console.error('FAILED:', e.message); if (process.env.UITEST_STACK) console.error(e.stack.split('\n').slice(1, 4).join('\n')); process.exit(1); });

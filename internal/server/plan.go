@@ -52,7 +52,7 @@ func (s *Server) plans(w http.ResponseWriter, r *http.Request) {
 			learned[name] = out
 			return out
 		}
-		for _, p := range s.Nav.Lookup(name) {
+		for _, p := range s.nav().Lookup(name) {
 			if s.Store.SuspectFix(name, p.Lat, p.Lon) {
 				continue // a flight plan showed the database wrong about it
 			}

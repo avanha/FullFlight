@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -233,3 +234,56 @@ func fetchFAAZip(ctx context.Context, client *http.Client, url, userAgent, dest 
 	return os.Rename(out.Name(), dest)
 }
 
+// FAAStaleAfter is how old the FAA's list may be before it is called out of date: one missed cycle is no matter (fixes change slowly), two are.
+const FAAStaleAfter = 56 * 24 * time.Hour
+
+// Status is what the app shows of the database: what it holds, and whether it is worth updating.
+type Status struct {
+	Names    int    `json:"names"`               // distinct names
+	Cycle    string `json:"cycle,omitempty"`     // of the 2013 data
+	FAACycle string `json:"faa_cycle,omitempty"` // the day the FAA's list took effect, "2026-11-26", if there is one
+	FAAFixes int    `json:"faa_fixes,omitempty"`
+	Current  string `json:"current_cycle"` // the FAA's cycle in force today
+	Stale    bool   `json:"stale"`
+	Why      string `json:"why,omitempty"` // when it is
+}
+
+// Status says what the database holds and whether it is out of date on a day: without the FAA's list, or with one two cycles old.
+func (d *DB) Status(now time.Time) Status {
+	cur := FAACycleOn(now)
+	s := Status{Current: cur.Format("2006-01-02")}
+	if d == nil {
+		s.Stale, s.Why = true, "There is no navigation database."
+		return s
+	}
+	s.Names, s.Cycle, s.FAACycle, s.FAAFixes = d.Len(), d.Cycle, d.FAACycle, d.FAAFixes
+	switch eff, err := time.Parse("2006-01-02", d.FAACycle); {
+	case d.FAACycle == "":
+		s.Stale, s.Why = true, "It has no list of US fixes from the FAA, so newer fixes are missing."
+	case err != nil || cur.Sub(eff) >= FAAStaleAfter:
+		s.Stale, s.Why = true, fmt.Sprintf("The FAA's list is from %s; the cycle of %s is in force.", d.FAACycle, s.Current)
+	}
+	return s
+}
+
+// Update brings the database up to date in dir: the 2013 files if they are not there (they do not change), the FAA's list of the cycle in
+// force, and then it loads the lot.
+func Update(ctx context.Context, client *http.Client, xplaneBase, faaBase, userAgent, dir string, now time.Time, progress io.Writer) (*DB, error) {
+	have := true
+	for _, f := range Files {
+		if _, err := os.Stat(filepath.Join(dir, f)); err != nil {
+			if _, err := os.Stat(filepath.Join(dir, strings.TrimSuffix(f, ".gz"))); err != nil {
+				have = false
+			}
+		}
+	}
+	if !have {
+		if err := Fetch(ctx, client, xplaneBase, userAgent, dir, progress); err != nil {
+			return nil, err
+		}
+	}
+	if err := FetchFAA(ctx, client, faaBase, userAgent, dir, now, progress); err != nil {
+		return nil, err
+	}
+	return Load(dir)
+}

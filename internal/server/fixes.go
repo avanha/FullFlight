@@ -34,7 +34,8 @@ type fixesJSON struct {
 	LearnedPositions int       `json:"learned_positions"`
 	DatabaseNames    int       `json:"database_names"`
 	DatabaseCycle    string    `json:"database_cycle,omitempty"`
-	More             bool      `json:"more,omitempty"` // the database had more matches than are listed
+	FAACycle         string    `json:"faa_cycle,omitempty"` // the day the FAA's list of US fixes took effect, if it is loaded
+	More             bool      `json:"more,omitempty"`      // the database had more matches than are listed
 	Fixes            []fixJSON `json:"fixes"`
 }
 
@@ -47,9 +48,11 @@ func (s *Server) fixes(w http.ResponseWriter, r *http.Request) {
 		fail(w, 500, err.Error())
 		return
 	}
-	out := fixesJSON{LearnedPositions: len(sums), DatabaseNames: s.Nav.Len(), Fixes: []fixJSON{}}
-	if s.Nav != nil {
-		out.DatabaseCycle = s.Nav.Cycle
+	nav := s.nav()
+	out := fixesJSON{LearnedPositions: len(sums), DatabaseNames: nav.Len(), Fixes: []fixJSON{}}
+	if nav != nil {
+		out.DatabaseCycle = nav.Cycle
+		out.FAACycle = nav.FAACycle
 	}
 	names := map[string]bool{}
 	for _, f := range sums {
@@ -62,7 +65,7 @@ func (s *Server) fixes(w http.ResponseWriter, r *http.Request) {
 			first, last := f.First, f.Last
 			j.First, j.Last = &first, &last
 		}
-		for _, p := range s.Nav.Lookup(f.Name) {
+		for _, p := range nav.Lookup(f.Name) {
 			if d := geo.DistNM(f.Lat, f.Lon, p.Lat, p.Lon); j.DBNM == nil || d < *j.DBNM {
 				d := d
 				j.DBNM = &d
@@ -74,7 +77,7 @@ func (s *Server) fixes(w http.ResponseWriter, r *http.Request) {
 	sort.SliceStable(out.Fixes, func(i, j int) bool { return out.Fixes[i].Name < out.Fixes[j].Name })
 
 	if len(q) >= 2 {
-		ms, more := s.Nav.Search(q, maxDatabaseFixes)
+		ms, more := nav.Search(q, maxDatabaseFixes)
 		out.More = more
 	next:
 		for _, m := range ms {

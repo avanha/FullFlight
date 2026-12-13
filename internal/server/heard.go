@@ -142,7 +142,7 @@ func (s *Server) heard(w http.ResponseWriter, r *http.Request) {
 	}
 	out := heardJSON{Station: heardStationJSON{Ident: snap.Station.Ident, ID: snap.Station.ID, Lat: snap.Station.Lat, Lon: snap.Station.Lon, Airport: snap.Station.Airport},
 		Minutes: snap.Minutes, Default: def, Options: HeardWindows, Asof: snap.Asof, Error: snap.Error, Loading: snap.Loading, Status: snap.Status, Aircraft: []heardAircraftJSON{}}
-	res := &waypoints.Resolver{Store: s.Store, Nav: s.Nav}
+	res := &waypoints.Resolver{Store: s.Store, Nav: s.nav()}
 	for _, a := range snap.Aircraft {
 		j := heardAircraftJSON{Hex: a.Hex, Tail: a.Tail, Flight: a.Flight, Callsign: a.Callsign, Type: a.Type, First: a.First, Last: a.Last, Messages: a.Messages,
 			Kind: a.Kind, Summary: a.Summary, Watched: watched[a.Hex]}
@@ -206,7 +206,7 @@ func (s *Server) heardMessages(w http.ResponseWriter, r *http.Request) {
 	} else {
 		ms = src.Heard(hex)
 	}
-	res := &waypoints.Resolver{Store: s.Store, Nav: s.Nav}
+	res := &waypoints.Resolver{Store: s.Store, Nav: s.nav()}
 	out := make([]messageJSON, 0, len(ms))
 	for _, m := range ms {
 		j := s.messageBase(m.Message, res)

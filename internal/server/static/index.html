@@ -72,6 +72,8 @@
   #tabs button { border: none; background: none; padding: 5px 12px; cursor: pointer; font: inherit; color: #555; border-bottom: 2px solid transparent; margin-bottom: -1px; }
   #tabs button.on { color: #1d3557; border-bottom-color: #1d3557; font-weight: 600; }
   #fixq, #aptq { width: 100%; box-sizing: border-box; padding: 6px; }
+  #navnote { background: #fff4e5; border: 1px solid #f0b36a; border-radius: 4px; padding: 6px 8px; margin: 0 0 8px; font-size: 12px; color: #5a3a00; }
+  #navnote button { margin-top: 4px; }
   #fixlist li, #aptlist li { padding: 6px 8px; }
   #fixlist li b, #aptlist li b { font-family: ui-monospace, monospace; }
   #fixlist li small, #aptlist li small { color: #555; }
@@ -222,6 +224,7 @@
   </section>
   </div>
   <div id="tab-fixes" hidden>
+    <div id="navnote" hidden><div id="navwhy"></div><button id="navupdate" hidden title="Download the FAA's current list of US fixes (about 4 MB, from nfdc.faa.gov) and start using it">Update from the FAA</button></div>
     <input id="fixq" placeholder="Fix name, e.g. WEDES" autocomplete="off" spellcheck="false">
     <p class="hint" id="fixstat" style="margin:6px 0 4px"></p>
     <p class="hint" style="margin:0 0 6px">
@@ -2502,7 +2505,7 @@ function renderFixes() {
   }
   ul.replaceChildren(...items);
   if (fixData) {
-    const nav = fixData.database_names ? `navigation database: ${fixData.database_names.toLocaleString()} names${fixData.database_cycle ? ', cycle ' + fixData.database_cycle : ''}`
+    const nav = fixData.database_names ? `navigation database: ${fixData.database_names.toLocaleString()} names${fixData.database_cycle ? ', cycle ' + fixData.database_cycle : ''}${fixData.faa_cycle ? ', FAA ' + fixData.faa_cycle : ''}`
                                        : 'no navigation database loaded';
     $('#fixstat').textContent = `${fixData.learned_names} fixes learned from messages (${fixData.learned_positions} positions) · ${nav}`;
   }
@@ -2518,6 +2521,33 @@ async function loadFixes() {
     renderFixes();
   } catch (e) { $('#fixerr').textContent = e.message; }
 }
+
+// Whether the navigation database is out of date (no FAA list of US fixes, or one two cycles old): a warning on the Fixes tab, and
+// there a button that fetches the FAA's current list. The server decides what is out of date, and refuses an update not wanted.
+let navState = null;
+async function loadNavStatus() {
+  try { navState = await api('/api/navdata'); } catch (e) { return; }
+  showNavStatus();
+}
+function showNavStatus(msg) {
+  const n = navState, stale = !!(n && n.stale);
+  $('#tabfixes').textContent = stale ? 'Fixes \u26a0' : 'Fixes';
+  $('#tabfixes').title = stale ? 'The navigation database is out of date: ' + n.why : 'Search the waypoints we know';
+  $('#navnote').hidden = !stale && !msg;
+  $('#navwhy').textContent = msg || (stale ? '\u26a0 Navigation database out of date. ' + n.why : '');
+  $('#navupdate').hidden = !(stale && n.can_update);
+}
+$('#navupdate').onclick = async () => {
+  const b = $('#navupdate');
+  b.disabled = true;
+  showNavStatus('Fetching the FAA\u2019s fixes\u2026');
+  try {
+    navState = await api('/api/navdata/update', send('POST', {}));
+    showNavStatus();
+    loadFixes();   // the count and cycle it shows
+  } catch (e) { showNavStatus('\u26a0 ' + e.message); $('#navupdate').hidden = false; }
+  b.disabled = false;
+};
 
 // Every learned fix as a small dot, if asked for; clicking one finds it in the list.
 async function drawAllFixes() {
@@ -2643,7 +2673,7 @@ function showTab(name) {
   }
   if (name !== 'airports') clearAirport();
   if (name !== 'fixes') clearFixes();
-  if (name === 'fixes') { loadFixes(); drawAllFixes(); }
+  if (name === 'fixes') { loadFixes(); drawAllFixes(); loadNavStatus(); }
   if (name === 'airports') loadAirports();
 }
 $('#tabwatch').onclick = () => showTab('watch');
@@ -2669,6 +2699,7 @@ if (document.addEventListener) document.addEventListener('click', e => { if ($('
 function tick() { $('#clock').textContent = new Date().toISOString().slice(0, 19).replace('T', ' ') + 'Z'; showRadarBadge(); showSatBadge(); }
 tick();
 setInterval(tick, 1000);
+loadNavStatus();
 
 for (const kind of Object.keys(WX)) {
   try {

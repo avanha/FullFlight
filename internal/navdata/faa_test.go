@@ -4,6 +4,8 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -98,5 +100,45 @@ func TestFetchFAA(t *testing.T) {
 	}
 	if es, _ := filepath.Glob(filepath.Join(dir, "*.tmp")); len(es) > 0 {
 		t.Errorf("left %v", es)
+	}
+}
+
+func TestStatusAndUpdate(t *testing.T) {
+	day := func(s string) time.Time { v, _ := time.Parse("2006-01-02", s); return v }
+	var nilDB *DB
+	if s := nilDB.Status(day("2026-12-13")); !s.Stale || s.Why == "" {
+		t.Errorf("no database: %+v", s)
+	}
+	d := New()
+	d.FAACycle = "2026-11-26"
+	for in, stale := range map[string]bool{"2026-12-13": false, "2026-12-24": false, "2027-01-20": false, "2027-01-21": true} {
+		if s := d.Status(day(in)); s.Stale != stale {
+			t.Errorf("%s: %+v", in, s)
+		}
+	}
+	// the 2013 files are fetched only when they are not there
+	var asked []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked = append(asked, r.URL.Path)
+		switch {
+		case strings.HasSuffix(r.URL.Path, "fix.dat.gz"):
+			w.Write(gz(t, fixSample))
+		case strings.HasSuffix(r.URL.Path, "nav.dat.gz"):
+			w.Write(gz(t, navSample))
+		case strings.HasSuffix(r.URL.Path, "_FIX_CSV.zip"):
+			w.Write(fixZip(t, faaSample))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	dir := t.TempDir()
+	db, err := Update(context.Background(), srv.Client(), srv.URL, srv.URL, "x", dir, day("2026-12-13"), nil)
+	if err != nil || db.FAAFixes != 3 || db.Fixes == 0 || len(asked) != 3 {
+		t.Fatalf("%v %v %+v", err, asked, db)
+	}
+	asked = nil
+	if _, err = Update(context.Background(), srv.Client(), srv.URL, srv.URL, "x", dir, day("2026-12-13"), nil); err != nil || len(asked) != 1 || !strings.HasSuffix(asked[0], "_FIX_CSV.zip") {
+		t.Errorf("the second time: %v %v", err, asked)
 	}
 }

@@ -924,6 +924,14 @@ it), and how far it is from the navigation database's point of the same name; mo
 about a name's position within a quarter of a degree, the position most of them agree on is used, not an average.
 `GET /api/fixes?q=` serves the same.
 
+**Out of date.** The navigation database is called out of date when it has no FAA list of US fixes, or one two cycles (56 days) old. The **Fixes**
+tab then shows a ⚠ (its hover says why) and, at the top of the tab, a note with an **Update from the FAA** button, which fetches the FAA's list of
+the cycle in force (about 4 MB from nfdc.faa.gov; the 2013 files only if they are missing) and starts using it at once, with no restart. It is
+refused when the database already has the cycle in force, while another update is under way, and for ten minutes after an attempt, so a failure is
+not retried by clicking. A failed one leaves the database as it was and shows what went wrong. It is the same fetch as `fullflight -fetch-navdata`.
+The page asks once when it opens; `GET /api/navdata` serves the status and `POST /api/navdata/update` the update. Stored waypoints are placed
+when they are asked for, so they use the new list straight away.
+
 ## Airport search
 
 The **Airports** tab searches the embedded airport list (large and medium airports and anything with an IATA code) by code, name
