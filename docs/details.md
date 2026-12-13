@@ -186,6 +186,11 @@ the 31st. Formats that carry their own full date and time are therefore placed a
   longitude `DDDMM`, flight level, wind from (direction, knots), Mach in thousandths, temperature (`M` minus, `P` plus), a digit
   we cannot explain, and a four digit number that falls through the flight (fuel, by the rate). Some airlines write the minutes with a tenth (`N40536W105149`, 40°53.6′ N 105°14.9′ W). Late ones show up where the flight was, with a note saying how late they were delivered. On the way down one more arrives with a ground address in front (`/SDFAD5X.*POS`) and the route behind (`...0367TODHKGANC`, IATA
   codes): shown as `top of descent VHHH→PANC`, and it counts as a route report.
+- **NetJets, label 10** (`/N28.274/W080.593/10/0.75/336/410/KTEB/0041/0071/00016/DUCEN/OVENP/2239/FEMON/2235/`, every ten minutes over VDL2) carries
+  the position as degrees, minutes and tenths of a minute, Mach, heading, flight level, destination and its ETA, two figures that fall through the flight
+  (fuel on board and its burn, by the rate) and the next three fixes along the route, nearest first (a runway or dashes near the ground). The fixes are placed on the map
+  from the navigation database as an FMS report's are, in the "on its route" style, and without times: the ones after two of them do not agree with the distances. It has no time of its own, so it is placed at when it
+  was received. Read from 56 reports of one aircraft (N967QS), not a specification.
 - **POSRPT** (label 80, Delta and Fiji Airways: `3N01 POSRPT 0039/30 KLAX/ZSPD .N501DN`, then `/POS N34414W119598/ALT 252/MCH
   759/FOB 2022` and `/TME 1941/WND 239 032/OAT -029/TAS 0462/ETA 0925`) gives position in degrees and tenths of minutes, flight
   level, Mach, wind (a negative direction is 180 to 360, so -142 is 218), temperature, and the origin and destination, which

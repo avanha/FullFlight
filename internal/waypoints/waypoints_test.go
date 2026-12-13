@@ -155,6 +155,31 @@ func TestFMSReportFixIsLookedUpInTheDatabase(t *testing.T) {
 	}
 }
 
+// A NetJets report (label 10) names the next three fixes, with no times, speed or track: N967QS west of Denver on its way to Eagle. The
+// FAA's positions place them, and the name MUKPE that the 2013 data puts in Oregon is taken where it is near.
+func TestNetJetsReportFixesAreLookedUpInTheDatabase(t *testing.T) {
+	st := open(t)
+	lat, lon := 40.105, -105.525
+	pt := time.Date(2026, 12, 12, 17, 53, 44, 0, time.UTC)
+	fl, _ := json.Marshal(store.FixList{List: []store.FixEntry{{Name: "VAAIL", Role: "ahead"}, {Name: "CULCH", Role: "ahead"}, {Name: "MUKPE", Role: "ahead"}}})
+	m := store.Message{ID: 1, Hex: "AD7796", T: pt, Label: "10", Text: "x", Kind: "pos_report", Lat: &lat, Lon: &lon, PosT: &pt, Fixes: string(fl)}
+	if _, err := st.AddMessage(m); err != nil {
+		t.Fatal(err)
+	}
+	nav := navdata.New()
+	nav.Add("VAAIL", navdata.Point{Lat: 40.089, Lon: -106.186, Kind: "fix"})
+	nav.Add("CULCH", navdata.Point{Lat: 40.015, Lon: -106.434, Kind: "fix"})
+	nav.Add("MUKPE", navdata.Point{Lat: 44.223, Lon: -121.082, Kind: "fix"}) // the old one
+	nav.Add("MUKPE", navdata.Point{Lat: 39.922, Lon: -106.526, Kind: "fix"})
+	ws := (&Resolver{Store: st, Nav: nav}).Resolve(m)
+	if len(ws) != 3 {
+		t.Fatalf("%+v", ws)
+	}
+	if p := find(ws, "MUKPE"); p == nil || !p.Exact || p.Source != "database" || p.Lat != 39.922 || p.Role != "ahead" {
+		t.Errorf("MUKPE = %+v", p)
+	}
+}
+
 func TestDatabaseDuplicatesChooseTheNearOne(t *testing.T) {
 	st := open(t)
 	m := cpdlc(t, st, 1, -5.46, 141.742, store.FixEntry{Name: "DUP", Role: "then"})

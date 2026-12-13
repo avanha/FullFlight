@@ -921,6 +921,32 @@ func TestPosReportTenthsOfAMinute(t *testing.T) {
 	}
 }
 
+// NetJets' position report (label 10). Real messages, N967QS.
+func TestNetJetsPositionReport(t *testing.T) {
+	r, _ := Decode(Message{Label: "10", Text: "\n/N28.274/W080.593/10/0.75/336/410/KTEB/0041/0071/00016/DUCEN/OVENP/2239/FEMON/2235/\n"})
+	if r.Kind != KindPOS || r.Pos == nil || r.Pos.Basis != BasisReceipt || math.Abs(r.Pos.Lat-(28+27.4/60)) > 1e-6 || math.Abs(r.Pos.Lon+(80+59.3/60)) > 1e-6 || *r.Pos.AltFt != 41000 {
+		t.Fatalf("%v %+v", r.Kind, r.Pos)
+	}
+	if r.Fields["dest"] != "KTEB" || r.Fields["eta"] != "00:41" || r.Fields["heading"] != 336 || r.Fields["fixes"] != "DUCEN OVENP 2239 FEMON 2235" {
+		t.Errorf("%v", r.Fields)
+	}
+	if want := "Position report 28.457N 80.988W FL410, M0.75, to KTEB ETA 0041Z"; r.Summary != want {
+		t.Errorf("summary %q", r.Summary)
+	}
+	if len(r.Fixes) != 3 || r.Fixes[0].Name != "DUCEN" || r.Fixes[2].Name != "FEMON" || r.Fixes[1].Role != "ahead" || r.Fixes[1].Secs != nil {
+		t.Errorf("fixes %+v", r.Fixes)
+	}
+	// on the ground: a runway and dashes
+	r, _ = Decode(Message{Label: "10", Text: "/N40.102/W104.399/10/0.37/152/089/KDEN/1550/0050/00017/JOULE/RW17R/1547/-----/----/"})
+	if r.Kind != KindPOS || r.Fields["fixes"] != "JOULE RW17R 1547" || len(r.Fixes) != 1 || r.Fixes[0].Name != "JOULE" {
+		t.Errorf("%v %v %+v", r.Kind, r.Fields, r.Fixes)
+	}
+	// minutes cannot pass 59
+	if r, _ = Decode(Message{Label: "10", Text: "/N28.674/W080.593/10/0.75/336/410/KTEB/0041/0071/00016/DUCEN/"}); r.Kind == KindPOS {
+		t.Error("N28.674 decoded")
+	}
+}
+
 // UPS's satellite header in front of ADS-C, CPDLC and *POS: the message is what it would have been without it.
 func TestUPSSatcomWrapper(t *testing.T) {
 	// A downlink ADS-C report from the Pacific, flight UPS6059.
