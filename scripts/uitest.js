@@ -300,7 +300,7 @@ highlightGroup = null;
   };
   const at2 = (mm, lat, lon, kind, extra = {}) => ({id: 100 + mm, t: `2026-10-30T15:${String(mm).padStart(2, '0')}:00Z`, kind, summary: 's', raw: 'r', label: 'B6', rx_count: 1, lat, lon, ...extra});
   // the legend lists all five sources
-  assert.deepStrictEqual(Object.keys(calls.legend).map(k => k.replace(/<[^>]*>|&#\d+;/g, '').trim()), ['ADS-B', 'ADS-C', 'CPDLC', 'REP081', 'FMS', 'ACMF', 'AOC', 'POS', 'POSRPT', 'POSA1', 'SB', 'Airline', 'AeroDataBox']);
+  assert.deepStrictEqual(Object.keys(calls.legend).map(k => k.replace(/<[^>]*>|&#\d+;/g, '').trim()), ['ADS-B', 'ADS-C', 'CPDLC', 'REP081', 'FMS', 'ACMF', 'AOC', 'Operator position', 'SB', 'Airline', 'AeroDataBox']);
   assert.ok(Object.keys(calls.legendExtra).map(k => k.replace(/<[^>]*>|&#?\w+;/g, '').trim()).join('|') === 'Weather radarOffDimLightLivePast|Satellite (IR)LivePast|Waypoints|Predictions|Planned route|Clearances (oceanic, departure)|Estimated path|Projection|Wind barbs|D-ATIS, METAR and TAF requests', 'radar, satellite, waypoints, predictions, projection and wind barbs have legend entries');
   // each source gets its own colour and style
   for (const kind of ['adsc', 'cpdlc', 'miam', 'fms_position']) {
@@ -2233,5 +2233,8 @@ highlightGroup = null;
     assert.strictEqual(note().hidden, false); assert.strictEqual(btn().hidden, true);
     navReply = null;
   }
+  // 11. the airlines' own position reports (*POS, POSRPT, POSA1) are one legend row, one layer and one colour
+  assert.ok(t.SOURCES.pos_report === t.SOURCES.posrpt && t.SOURCES.posrpt === t.SOURCES.posa1, 'the three share one source');
+  assert.strictEqual(t.SOURCES.pos_report.name, 'Operator position');
   console.log('UI behaviour checks passed');
 })().catch(e => { console.error('FAILED:', e.message); if (process.env.UITEST_STACK) console.error(e.stack.split('\n').slice(1, 4).join('\n')); process.exit(1); });

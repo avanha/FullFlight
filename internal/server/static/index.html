@@ -266,7 +266,7 @@ const map = baseMap('map').setView([30, -40], 3);
 const layer = L.layerGroup().addTo(map);      // track, message positions, route: redrawn on refresh
 const highlight = L.layerGroup().addTo(map);  // ring around the selected message's position
 
-for (const src of Object.values(SOURCES)) src.group = L.layerGroup().addTo(map);
+for (const src of SOURCE_LIST) src.group = L.layerGroup().addTo(map);
 // How the tracks are drawn: one line through every plausible report ("unified"), or a line per source. The two radio
 // buttons at the top of the legend are layers only so that the layers control gives them radio buttons.
 const TRACK_MODES = {unified: 'Unified track', source: 'Track by source'};
@@ -276,7 +276,7 @@ const modeGroups = Object.fromEntries(Object.keys(TRACK_MODES).map(k => [k, L.la
 modeGroups[trackMode].addTo(map);
 document.body.classList.toggle('bysource', trackMode === 'source');
 L.control.layers(Object.fromEntries(Object.entries(TRACK_MODES).map(([k, name]) => [name, modeGroups[k]])),
-  Object.fromEntries(Object.entries(SOURCES).map(([key, src]) => [`${legendGlyph(src, key === 'adsb' || key === 'lookup')} ${src.name}`, src.group])),
+  Object.fromEntries(SOURCE_ENTRIES.map(([key, src]) => [`${legendGlyph(src, key === 'adsb' || key === 'lookup')} ${src.name}`, src.group])),
   {collapsed: false, position: 'bottomleft'}).addTo(map);
 const wptGroup = L.layerGroup().addTo(map);   // waypoints named in CPDLC position reports
 const projGroup = L.layerGroup().addTo(map);  // dead-reckoned position and look-ahead
@@ -1584,7 +1584,7 @@ function setTrackMode(mode) {
 }
 for (const [mode, g] of Object.entries(modeGroups)) g.on('add', () => setTrackMode(mode));
 // Ticking or unticking a source adds or removes its barbs, and in the unified view its fixes in the one line.
-for (const src of Object.values(SOURCES)) for (const ev of ['add', 'remove']) src.group.on(ev, () => { if (trackMode === 'unified' && trackCtx) drawTrackLines(); drawWindBarbs(); });
+for (const src of SOURCE_LIST) for (const ev of ['add', 'remove']) src.group.on(ev, () => { if (trackMode === 'unified' && trackCtx) drawTrackLines(); drawWindBarbs(); });
 
 function drawEstimatedPaths(paths, plan) {
   bridgeGroup.clearLayers();
@@ -2037,7 +2037,7 @@ async function showTrack(w, focus) {
     ++showSeq;   // a fetch for the previous target still in flight must not draw over this
     planeMark = null;
     layer.clearLayers(); wptGroup.clearLayers(); predGroup.clearLayers(); planGroup.clearLayers(); clearanceGroup.clearLayers(); bridgeGroup.clearLayers(); windGroup.clearLayers(); atisGroup.clearLayers(); highlight.clearLayers();
-    Object.values(SOURCES).forEach(src => src.group.clearLayers());   // the report dots and each source's track
+    SOURCE_LIST.forEach(src => src.group.clearLayers());   // the report dots and each source's track
     trackGroup.clearLayers(); srcLines = []; trackCtx = null;
     lastData = null; lastTrack = {pts: [], msgs: []}; drawProjection(); markers.clear(); newerMsgs = null; renderMessages([]);
     flightSegs = []; syncFlightSelector();
@@ -2089,7 +2089,7 @@ async function showTrack(w, focus) {
   if (focus || lonRef === null) { const f0 = latestFix(pts, msgs); lonRef = f0 ? f0.lon : (lonRef ?? 0); }
   layer.clearLayers();
   planeMark = null;
-  Object.values(SOURCES).forEach(src => src.group.clearLayers());
+  SOURCE_LIST.forEach(src => src.group.clearLayers());
   trackGroup.clearLayers(); srcLines = [];
   wptGroup.clearLayers();
   predGroup.clearLayers();

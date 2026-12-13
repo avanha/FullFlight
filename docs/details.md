@@ -1420,7 +1420,9 @@ ends the solid line, and the dotted grey estimate takes over across a silence.
 
 **The legend** shows each source as its dot with a line out of each side, and has two radio buttons: **Unified track** or **Track
 by source** (a line per source in its own dash style, broken at that source's own silences). The choice is remembered. A source's
-checkbox shows or hides its dots and, in the unified view, takes its fixes out of the line too.
+checkbox shows or hides its dots and, in the unified view, takes its fixes out of the line too. The airlines' own position reports (`*POS`,
+`POSRPT`, `POSA1`, and NetJets' label 10) are one source, **Operator position**: one row, one colour, one switch. The reports keep their own kinds and
+formats in the message list and the hover.
 
 **Dots, messages and the plane.** Click a dot on the map and its message is selected in the list (and scrolled to); click a
 message that has a position (orange bar on its left) to ring it on the map and show its popup (only one popup is ever open); the

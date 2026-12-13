@@ -100,12 +100,12 @@ function ensureMap() {
   if (map) return;
   map = baseMap('map', {worldCopyJump: true}).setView([39, -98], 5);
   planes = L.layerGroup().addTo(map);
-  for (const src of Object.values(SOURCES)) src.group = L.layerGroup().addTo(map);   // one layer for each kind of report, switched from the legend as on the map page
+  for (const src of SOURCE_LIST) src.group = L.layerGroup().addTo(map);   // one layer for each kind of report, switched from the legend as on the map page
   windGroup = L.layerGroup().addTo(map);
   atisGroup = L.layerGroup().addTo(map);
   wptGroup = L.layerGroup().addTo(map);
   ring = L.layerGroup().addTo(map);
-  L.control.layers({}, Object.fromEntries(Object.entries(SOURCES).filter(([k]) => k !== 'lookup').map(([key, src]) => [`${legendGlyph(src, key === 'adsb')} ${src.name}`, src.group])),
+  L.control.layers({}, Object.fromEntries(SOURCE_ENTRIES.filter(([k]) => k !== 'lookup').map(([key, src]) => [`${legendGlyph(src, key === 'adsb')} ${src.name}`, src.group])),
     {collapsed: false, position: 'bottomleft'}).addTo(map);
 }
 
@@ -163,7 +163,7 @@ function drawMessage(a, m) {
 function drawMap() {
   ensureMap();
   planes.clearLayers(); windGroup.clearLayers(); atisGroup.clearLayers();
-  Object.values(SOURCES).forEach(src => src.group.clearLayers());
+  SOURCE_LIST.forEach(src => src.group.clearLayers());
   const pts = [];
   const st = data.station;
   if (st && st.lat != null && st.lon != null) {

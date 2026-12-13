@@ -5,6 +5,8 @@
 
 // One layer per position source, so each track can be switched on and off from the legend.
 // gapMin: a silence longer than this ends a track rather than being bridged by a straight line.
+// The airlines' own position reports, in each one's format (*POS, POSRPT, POSA1), are one source on the map: one legend row, one layer, one colour.
+const OPERATOR = {name: 'Operator position', color: '#7048e8', dash: '5 3 1 3', weight: 2, gapMin: 60};
 const SOURCES = {
   adsb:         {name: 'ADS-B', color: '#0b66d0', dash: null,         weight: 3, gapMin: 20},
   adsc:         {name: 'ADS-C', color: '#e8590c', dash: null,         weight: 2, gapMin: 90},
@@ -13,13 +15,17 @@ const SOURCES = {
   fms_position: {name: 'FMS',   color: '#2b9348', dash: '2 5',        weight: 2, gapMin: 60},
   acmf_report:  {name: 'ACMF',  color: '#c2255c', dash: '6 3 1 3',    weight: 2, gapMin: 40},
   aoc_position: {name: 'AOC',   color: '#e8590c', dash: '4 4 1 4',    weight: 2, gapMin: 90},
-  pos_report:   {name: 'POS',   color: '#7048e8', dash: '5 3 1 3',    weight: 2, gapMin: 40},
-  posrpt:       {name: 'POSRPT', color: '#364fc7', dash: '6 2 1 2',    weight: 2, gapMin: 60},
-  posa1:        {name: 'POSA1', color: '#d9480f', dash: '3 3 1 3',    weight: 2, gapMin: 60},
+  pos_report:   OPERATOR,
+  posrpt:       OPERATOR,
+  posa1:        OPERATOR,
   sbpos:        {name: 'SB',    color: '#087f5b', dash: '7 3 1 3',    weight: 2, gapMin: 60},
   ops_report:   {name: 'Airline', color: '#a16207', dash: '4 2 1 2',   weight: 2, gapMin: 60},
   lookup:       {name: 'AeroDataBox', color: '#6c757d', dash: '1 6', weight: 2, gapMin: 180},
 };
+
+// The sources, each once (the three operator position kinds share one): what gets a layer and a legend row.
+const SOURCE_LIST = [...new Set(Object.values(SOURCES))];
+const SOURCE_ENTRIES = Object.entries(SOURCES).filter(([, src], i, all) => all.findIndex(e => e[1] === src) === i);
 
 // A legend glyph: the report's dot with the line running out of each side, as the unified track draws it. (The by-source
 // view dashes the stubs to match that source's line.)
