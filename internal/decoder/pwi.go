@@ -95,7 +95,11 @@ func ParsePWI(text string) (PWI, bool) {
 						p.ReqFLs = append(p.ReqFLs, n)
 					}
 				}
-				p.Route = strings.Split(route, ".")
+				for _, f := range strings.Split(route, ".") {
+					if f != "" { // (a route may end with a point: "SIGNE.")
+						p.Route = append(p.Route, f)
+					}
+				}
 			}
 		case strings.HasPrefix(sec, "CQ"):
 			p.ClimbFL, _ = strconv.Atoi(sec[2:])

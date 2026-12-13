@@ -1685,6 +1685,55 @@ func TestOceanicClearanceIsServedAsItsOwnRoute(t *testing.T) {
 	}
 }
 
+// A request for winds names the route the flight computer is flying: served as a route of its own (not the flight's plan), with the points it
+// names that are not fixes (a runway, a derived point) left unplaced, and the messages that sent it marked as carrying a route.
+func TestWindRequestRouteIsServedAndMarked(t *testing.T) {
+	st, _ := store.Open(":memory:")
+	defer st.Close()
+	now := time.Date(2026, 12, 13, 18, 0, 0, 0, time.UTC)
+	nav := navdata.New()
+	nav.Add("KYLLE", navdata.Point{Lat: 43.44, Lon: -126.66, Kind: "fix"})
+	nav.Add("KAMPR", navdata.Point{Lat: 40.67, Lon: -109.05, Kind: "fix"})
+	nav.Add("SIGNE", navdata.Point{Lat: 39.50, Lon: -104.92, Kind: "fix"})
+	dec := `{"fields":{"pwi":{"what":"request","req_levels":[410,390],"route":["N41000W140000","KYLLE","KAMPR","RW16L","D173E","SIGNE",""]}}}`
+	for i := 0; i < 2; i++ { // sent twice
+		st.AddMessage(store.Message{ID: int64(i + 1), Hex: "A2551D", T: now.Add(-time.Duration(60-i) * time.Minute), Label: "H1", Text: "REQPWI" + string(rune('a'+i)), Kind: "wind_forecast", Decoded: dec})
+	}
+	st.AddMessage(store.Message{ID: 3, Hex: "A2551D", T: now.Add(-30 * time.Minute), Label: "H1", Text: "wind table", Kind: "wind_forecast", Decoded: `{"fields":{"pwi":{"what":"winds"}}}`})
+	ts := httptest.NewServer((&Server{Store: st, Nav: nav, Now: func() time.Time { return now }}).Handler())
+	defer ts.Close()
+	_, body := do(t, "GET", ts.URL+"/api/plan/A2551D", "")
+	var plans []struct {
+		Kind, Detail string
+		IDs          []int64
+		Missing      []string
+		Points       []struct{ Name string }
+	}
+	if err := json.Unmarshal([]byte(body), &plans); err != nil || len(plans) != 1 {
+		t.Fatalf("%v: %s", err, body)
+	}
+	p := plans[0]
+	if p.Kind != "winds" || p.Detail != "route of a request for winds at FL410/390" || len(p.Points) != 4 || p.Points[0].Name != "N41000W140000" || p.Points[3].Name != "SIGNE" || len(p.IDs) != 2 {
+		t.Errorf("%+v", p)
+	}
+	if strings.Join(p.Missing, " ") != "RW16L D173E" {
+		t.Errorf("not placed: %v", p.Missing)
+	}
+	_, body = do(t, "GET", ts.URL+"/api/messages/A2551D", "")
+	var ms []struct {
+		ID        int64
+		RouteInfo bool `json:"route_info"`
+	}
+	if err := json.Unmarshal([]byte(body), &ms); err != nil || len(ms) != 3 {
+		t.Fatalf("%v: %s", err, body)
+	}
+	for _, m := range ms {
+		if want := m.ID != 3; m.RouteInfo != want {
+			t.Errorf("message %d: route_info %v, want %v (a table of winds carries no route)", m.ID, m.RouteInfo, want)
+		}
+	}
+}
+
 // A pre-departure clearance is served as its own route, from the origin airport along the cleared fixes, with no destination
 // point, and counts from the day and time it was issued, not from when a station delivered it.
 func TestPreDepartureClearanceIsServedAsItsOwnRoute(t *testing.T) {

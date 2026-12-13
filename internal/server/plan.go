@@ -24,8 +24,9 @@ type planJSON struct {
 	ToName   string             `json:"to_name,omitempty"`
 	Points   []flightplan.Point `json:"points"`
 	Missing  []string           `json:"missing,omitempty"` // fixes whose position we could not find
-	Kind     string             `json:"kind,omitempty"`    // "clearance": an oceanic clearance, the route over the ocean only, not a flight plan; "pdc": a pre-departure clearance
+	Kind     string             `json:"kind,omitempty"`    // "clearance": an oceanic clearance, the route over the ocean only, not a flight plan; "pdc": a pre-departure clearance; "winds": the route a request for winds names
 	Detail   string             `json:"detail,omitempty"`  // a clearance's track, level and entry
+	IDs      []int64            `json:"ids,omitempty"`     // every message that sent it (a plan is sent again, and heard by more than one station)
 }
 
 // plans serves the flight plans an aircraft sent, oldest first. A plan is often sent several times (heard by
@@ -85,6 +86,7 @@ func (s *Server) plans(w http.ResponseWriter, r *http.Request) {
 			key := "clearance|" + c.Callsign + "|" + routeKey(c.Route)
 			if k, dup := seen[key]; dup {
 				out[k].T, out[k].ID = m.T, m.ID
+				out[k].IDs = append(out[k].IDs, m.ID)
 				continue
 			}
 			detail := c.Track
@@ -93,7 +95,7 @@ func (s *Server) plans(w http.ResponseWriter, r *http.Request) {
 			}
 			detail += fmt.Sprintf("FL%d M%.2f · entry %s %s", c.Level, c.Mach, c.Entry, c.EntryTime)
 			seen[key] = len(out)
-			out = append(out, planJSON{ID: m.ID, T: m.T, Callsign: c.Callsign, To: c.Dest, Points: pts, Missing: missing, Kind: "clearance", Detail: detail})
+			out = append(out, planJSON{ID: m.ID, T: m.T, Callsign: c.Callsign, To: c.Dest, Points: pts, Missing: missing, Kind: "clearance", Detail: detail, IDs: []int64{m.ID}})
 			continue
 		}
 		if m.Kind == "departure_clearance" {
@@ -117,6 +119,7 @@ func (s *Server) plans(w http.ResponseWriter, r *http.Request) {
 			key := "pdc|" + c.Callsign + "|" + c.Origin + "|" + routeKey(c.Route)
 			if k, dup := seen[key]; dup {
 				out[k].T, out[k].ID = at, m.ID
+				out[k].IDs = append(out[k].IDs, m.ID)
 				continue
 			}
 			detail := c.SID
@@ -131,7 +134,62 @@ func (s *Server) plans(w http.ResponseWriter, r *http.Request) {
 				detail += " \u00b7 " + strings.ToLower(c.Remark)
 			}
 			seen[key] = len(out)
-			out = append(out, planJSON{ID: m.ID, T: at, Callsign: c.Callsign, From: c.Origin, To: c.Dest, Points: pts, Missing: missing, Kind: "pdc", Detail: detail})
+			out = append(out, planJSON{ID: m.ID, T: at, Callsign: c.Callsign, From: c.Origin, To: c.Dest, Points: pts, Missing: missing, Kind: "pdc", Detail: detail, IDs: []int64{m.ID}})
+			continue
+		}
+		if m.Kind == "wind_forecast" {
+			// A request for winds names the route the flight computer is flying (the fixes it wants winds at): the route ahead, which we may have no
+			// flight plan for. It is drawn when that message is selected; it is not the flight's filed plan.
+			var d struct {
+				Fields struct {
+					PWI *decoder.PWI `json:"pwi"`
+				} `json:"fields"`
+			}
+			if json.Unmarshal([]byte(m.Decoded), &d) != nil || d.Fields.PWI == nil || d.Fields.PWI.What != "request" {
+				continue
+			}
+			plan := &flightplan.Plan{}
+			for _, name := range d.Fields.PWI.Route {
+				if name == "" {
+					continue
+				}
+				f := flightplan.Fix{Name: name}
+				if lat, lon, ok := flightplan.ParseCoord(name); ok { // an oceanic point written as its coordinates: N41000W140000
+					f.Lat, f.Lon, f.HasPos = lat, lon, true
+				}
+				plan.Fixes = append(plan.Fixes, f)
+			}
+			if len(plan.Fixes) < 2 {
+				continue
+			}
+			// (the route may begin or end with an airport, which is no fix)
+			withAirports := func(name string) [][2]float64 {
+				if pos := lookup(name); len(pos) > 0 {
+					return pos
+				}
+				if lat, lon, ok := airport(name); ok && len(name) == 4 {
+					return [][2]float64{{lat, lon}}
+				}
+				return nil
+			}
+			pts, missing := flightplan.Resolve(plan, withAirports, airport)
+			pts, missing, _ = dropDetours(pts, missing)
+			key := "winds|" + routeKey(plan)
+			if k, dup := seen[key]; dup {
+				out[k].T, out[k].ID = m.T, m.ID
+				out[k].IDs = append(out[k].IDs, m.ID)
+				continue
+			}
+			levels := make([]string, 0, len(d.Fields.PWI.ReqFLs))
+			for _, fl := range d.Fields.PWI.ReqFLs {
+				levels = append(levels, fmt.Sprint(fl))
+			}
+			detail := "route of a request for winds"
+			if len(levels) > 0 {
+				detail += " at FL" + strings.Join(levels, "/")
+			}
+			seen[key] = len(out)
+			out = append(out, planJSON{ID: m.ID, T: m.T, Points: pts, Missing: missing, Kind: "winds", Detail: detail, IDs: []int64{m.ID}})
 			continue
 		}
 		if m.Kind != "flight_plan" && m.Kind != "fms_position" { // (an FMS report carries its plan)
@@ -162,13 +220,14 @@ func (s *Server) plans(w http.ResponseWriter, r *http.Request) {
 		}
 		if k, dup := seen[key]; dup {
 			out[k].T, out[k].ID = m.T, m.ID
+			out[k].IDs = append(out[k].IDs, m.ID)
 			if n := len(pts) - len(missing); n >= given[key] { // the newer copy is at least as complete
 				out[k].Points, out[k].Missing, given[key] = pts, missing, n
 			}
 			continue
 		}
 		given[key] = len(pts) - len(missing)
-		j := planJSON{ID: m.ID, T: m.T, Callsign: p.Callsign, From: p.From, To: p.To, Points: pts, Missing: missing}
+		j := planJSON{ID: m.ID, T: m.T, Callsign: p.Callsign, From: p.From, To: p.To, Points: pts, Missing: missing, IDs: []int64{m.ID}}
 		if a, ok := airports.Lookup(p.From); ok {
 			j.FromName = a.Name
 		}

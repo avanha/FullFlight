@@ -963,7 +963,8 @@ type messageJSON struct {
 	TimeNote       string         `json:"time_note,omitempty"`
 	TimeUnverified bool           `json:"time_unverified,omitempty"`
 	Mismatch       string         `json:"mismatch,omitempty"`
-	Hex            string         `json:"hex,omitempty"` // the aircraft's address (what it was fetched for)
+	Hex            string         `json:"hex,omitempty"`        // the aircraft's address (what it was fetched for)
+	RouteInfo      bool           `json:"route_info,omitempty"` // the message carries a route or plan: selecting it draws it
 	AFTail         string         `json:"af_tail,omitempty"`
 	AFFlight       string         `json:"af_flight,omitempty"`
 	Route          []routeWpJSON  `json:"route,omitempty"`
@@ -1046,7 +1047,7 @@ func (s *Server) messageBase(m store.Message, res *waypoints.Resolver) messageJS
 	j := messageJSON{Undecoded: m.Kind == "unknown" || m.Summary == "MIAM (not decoded)" || strings.HasPrefix(m.Summary, "MIAM data block"), ID: m.ID, T: m.T, Label: m.Label, Kind: m.Kind, Direction: m.Direction, Summary: m.Summary,
 		Detail: m.Detail, Raw: m.Text, Tail: m.Tail, Flight: m.Flight, Callsign: m.Callsign, Station: m.Station, Source: m.SourceType, Freq: m.Freq, MsgNum: m.MsgNum, BlockID: m.BlockID,
 		RxCount: m.RxCount, Lat: m.Lat, Lon: m.Lon, AltFt: m.AltFt, PosT: m.PosT, Suspect: m.Suspect, TimeNote: m.TimeNote, TimeUnverified: m.TimeFlag,
-		Mismatch: m.Mismatch, Hex: m.Hex, AFTail: m.AFTail, AFFlight: m.AFFlight}
+		Mismatch: m.Mismatch, Hex: m.Hex, RouteInfo: carriesRoute(m), AFTail: m.AFTail, AFFlight: m.AFFlight}
 	if !m.At.IsZero() && !m.At.Equal(m.T) {
 		at := m.At
 		j.At, j.AtBasis = &at, m.AtBasis
@@ -1422,4 +1423,19 @@ func (s *Server) osmTile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.Tiles.Serve(w, r, z, x, y)
+}
+
+// carriesRoute says whether a message holds a route, apart from where the aircraft is: a flight plan or clearance, a request for winds
+// along a route, a report that lists the fixes it will reach (ADS-C) or names the ones ahead, or an FMS report with its plan. The page marks
+// these in the list and draws the route when one is selected.
+func carriesRoute(m store.Message) bool {
+	switch m.Kind {
+	case "flight_plan", "oceanic_clearance", "departure_clearance":
+		return true
+	case "wind_forecast":
+		return strings.Contains(m.Decoded, `"what":"request"`) && strings.Contains(m.Decoded, `"route":["`)
+	case "fms_position":
+		return strings.Contains(m.Decoded, `"plan":{`) || m.Fixes != ""
+	}
+	return m.Route != "" || m.Fixes != ""
 }

@@ -1272,6 +1272,18 @@ another number is passed over however near its time, since an aircraft's next fl
 UA1887, with no message of its own, was drawn along UAL599's KIAD to KDEN plan from the evening before. A flight with no number, or a
 plan with no callsign, is matched on time alone.
 
+### The route a message carries
+
+Some messages hold a route, apart from a position: a flight plan, an oceanic or pre-departure clearance, an FMS report with its plan, a
+**request for winds** (`REQPWI/WQ410.390:KYLLE.KAMPR…`, which names the fixes the flight computer is flying, and so shows the route ahead where
+no flight plan was heard), an ADS-C report that lists the waypoints it will reach, or a report that names the fixes ahead. Each is marked
+**route** in the message list. Selecting one draws its route on the map (in the highlight, with the names on hover), whether or not the message
+has a position of its own; a message with none shows the grey ghost plane where the flight path puts it, as for any message without a position,
+and the route beside it. Selecting another message takes the route away, so nothing is left on the map. The route of a request for winds is
+blue and dotted; it is never taken for the flight's filed plan. Points the route names that are not fixes (a runway, a derived point such as
+`D173E`) are listed as not placed. `GET /api/plan/{hex}` serves these too (kind `winds`, with `ids`, every message that sent it), and
+`/api/messages` marks the messages with `route_info`.
+
 ## Weather radar
 
 "Weather radar" in the map legend (first entry, off until you tick it, and remembered; its **Live | Past** switch chooses this live layer or the recorded one below; after a reload a ticked row is back on Live, since the flight and time it was showing are not kept) lays [RainViewer](https://www.rainviewer.com)'s
