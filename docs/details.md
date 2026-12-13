@@ -845,7 +845,7 @@ and the app can read the track of the aircraft it holds anything for from there.
       cache_dir: /Volumes/External/FullFlightCache   # must exist; holds adsblol/v2026.10.31-planes-readsb-prod-0.tar.aa ...
       cache_max_gib: 100                             # the oldest days are deleted to stay within this
 
-Nothing is downloaded or read unless `enabled` is on and you start it. The hamburger menu has **Backfill history...**, which
+Nothing is downloaded or read unless `enabled` is on and you start it. The hamburger menu has **Position backfill**, which
 opens its own screen (`/backfill.html`). It starts on all tracked aircraft; one can be chosen in the list at the top, or by adding
 `?hex=` and its address to the link.
 

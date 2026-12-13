@@ -148,7 +148,7 @@ const PAGES = [
   {id: 'heard', href: '/heard.html', label: 'My station', short: 'Heard', title: 'The aircraft your own receiving station has heard in the last few minutes, and where they are (needs station: in config.yaml)'},
   {id: 'stations', href: '/stations.html', label: 'Stations', title: 'The receiving stations our messages came through: where they are, and how late they deliver'},
   {id: 'stats', href: '/stats.html', label: 'Stats', title: 'What we hold, how many requests we have made to other services, and how big things are'},
-  {id: 'backfill', href: '/backfill.html', label: 'Backfill history…', short: 'Backfill', title: "Fill in an aircraft's track from before we followed it, from adsb.lol's daily archives"},
+  {id: 'backfill', href: '/backfill.html', label: 'Position backfill', short: 'Backfill', title: "Fill in an aircraft's track from before we followed it, from adsb.lol's daily archives"},
   {id: 'settings', href: '/settings.html', label: 'Settings', title: 'Choices kept in this browser, such as which flight tracker the links open'},
 ];
 // Fills the element #pagenav with the way back to the map, the home page (the map's menu has the other pages).
