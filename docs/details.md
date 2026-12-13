@@ -690,8 +690,9 @@ to the next flight.
 The page loads the last four days (96 hours) of track, messages and plans with the flight list. The selector also lists the
 flights of the last 30 days: older ones are in it too, and choosing one fetches just that flight (from half a day before its
 start to a few hours after its end, with up to 1000 messages). "All flights" means the ones in the last four days, and an
-aircraft that has not flown for a week shows its latest flight the same way. The month's list is asked for apart and kept for ten
-minutes. `/api/track`, `/api/messages` and `/api/plan` take `until` (RFC 3339) beside `hours` for such a window;
+aircraft that has not flown for a week shows its latest flight the same way. The month's list is not fetched with the click (it is the slowest thing the server does for an aircraft): the selector ends with
+"older flights…", which fetches it, and a list fetched is kept for ten minutes and used again as it is. (The server works a month of flights out in
+about 0.4 s for a busy aircraft; a month of a day's flights is a lot of evidence.) `/api/track`, `/api/messages` and `/api/plan` take `until` (RFC 3339) beside `hours` for such a window;
 `/api/flights?hours=` goes back up to 30 days.
 
 ## Stations

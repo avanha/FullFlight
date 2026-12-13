@@ -1358,11 +1358,23 @@ highlightGroup = null;
       forgetOlder(); fetchLog.length = 0;
       t.chooseFlight('recent'); await settle(); await settle();
       assert.ok(fetchLog.some(u => /^\/api\/flights\/780AB8\?hours=96$/.test(u)), 'the recent flights come first');
-      assert.ok(fetchLog.some(u => /^\/api\/flights\/780AB8\?hours=720$/.test(u)), 'and the month before is asked for apart');
+      assert.ok(!fetchLog.some(u => /hours=720/.test(u)), 'the month before is not asked for with the click (it costs the server most of a second)');
       const sel = byId['#flightsel'];
-      assert.strictEqual(JSON.stringify(sel.children.map(o => o.value)), '["recent","all","CX900@a","CX700@b"]', 'the older flight is in the list');
+      assert.strictEqual(JSON.stringify(sel.children.map(o => o.value)), '["recent","all","CX900@a","__older"]', 'the older flights are offered, not listed yet');
+      assert.strictEqual(sel.children[3].textContent, 'older flights\u2026');
+      sel.value = '__older'; fetchLog.length = 0;
+      await sel.onchange(); await settle();
+      assert.ok(fetchLog.some(u => /^\/api\/flights\/780AB8\?hours=720$/.test(u)), 'asking for them fetches the month before');
+      assert.strictEqual(JSON.stringify(sel.children.map(o => o.value)), '["recent","all","CX900@a","CX700@b"]', 'the older flight is in the list, and the offer is gone');
+      assert.strictEqual(sel.value, 'recent', 'the choice made stays');
       assert.strictEqual(sel.children[1].textContent, 'all flights (1)', 'all means the ones in the window');
       assert.ok(!/until=/.test(trackUrl()), 'the usual window for a recent flight: ' + trackUrl());
+      // a list fetched more than ten minutes ago is fetched again with the next click; a newer one is used as it is
+      fetchLog.length = 0; t.chooseFlight('recent'); await settle(); await settle();
+      assert.ok(!fetchLog.some(u => /hours=720/.test(u)), 'a fresh list is not fetched again');
+      vm.runInContext('olderAt = Date.now() - 11 * 60000;', ctx); fetchLog.length = 0;
+      t.chooseFlight('recent'); await settle(); await settle();
+      assert.ok(fetchLog.some(u => /hours=720/.test(u)), 'a stale one is');
       // choosing the old one asks for its own time, and for enough messages
       t.chooseFlight('CX700@b'); await settle();
       assert.ok(/hours=\d+&until=\d{4}-\d\d-\d\dT[\d%A]+Z$/.test(trackUrl()) && /until=/.test(msgUrl()) && /limit=1000/.test(msgUrl()), trackUrl() + ' ' + msgUrl());

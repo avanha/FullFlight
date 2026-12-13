@@ -1680,11 +1680,14 @@ function segOf(ms) {
 }
 const isOlder = ms => !chosenFlight() && flightSegs.length > 1 && segOf(ms) !== flightSegs.length - 1;   // faded in the all-flights view
 
+let flightsHex = null, recentSegs = [];   // the aircraft whose flights are listed, and its flights from the last few days
+const OLDER_OPTION = '__older';
 function syncFlightSelector() {
   const sel = $('#flightsel');
   const opts = flightSegs.length
     ? [['recent', `most recent: ${segLabel(flightSegs[flightSegs.length - 1])}`], ['all', `all flights (${flightSegs.filter(s => !s.older).length})`],
-       ...flightSegs.slice().reverse().map(s => [s.id, segLabel(s)])]
+       ...flightSegs.slice().reverse().map(s => [s.id, segLabel(s)]),
+       ...(olderFor === flightsHex ? [] : [[OLDER_OPTION, 'older flights…']])]
     : [['recent', 'no flights identified yet']];
   sel.replaceChildren(...opts.map(([v, text]) => { const o = document.createElement('option'); o.value = v; o.textContent = text; return o; }));
   sel.value = opts.some(([v]) => v === flightChoice) ? flightChoice : 'recent';
@@ -2053,7 +2056,11 @@ async function showTrack(w, focus) {
   const needOlder = !recent.length || (flightChoice !== 'recent' && flightChoice !== 'all' && !recent.some(sg => sg.id === flightChoice));
   if (needOlder) await loadOlderFlights(w.hex);
   if (seq !== showSeq) return;
-  if (!needOlder) loadOlderFlights(w.hex).then(() => { if (seq === showSeq) { setFlights(recent, w.hex); syncFlightSelector(); } });
+  // (The month before is not asked for here: it takes the server a good part of a second, and most clicks are on the latest flight. The
+  // selector offers it as "older flights…", and it is used at once if it was fetched in the last few minutes.)
+  flightsHex = w.hex; recentSegs = recent;
+  // (a list already fetched is kept up to date: a flight that has left the last few days since then belongs in it)
+  if (!needOlder && olderFor === w.hex && Date.now() - olderAt >= OLDER_KEEP_MS) loadOlderFlights(w.hex).then(() => { if (seq === showSeq) { setFlights(recent, w.hex); syncFlightSelector(); } });
   setFlights(recent, w.hex);
   syncFlightSelector();
   // The window to fetch: the last few days, or, for a flight older than that or any but the latest, its own time. (The few days
@@ -2389,7 +2396,17 @@ $('#add').onsubmit = async e => {
 
 {
   const sel = $('#flightsel');
-  sel.onchange = () => chooseFlight(sel.value);
+  sel.onchange = () => (sel.value === OLDER_OPTION ? showOlderFlights() : chooseFlight(sel.value));
+}
+// The month before the last few days, fetched when asked for: they join the list, and the choice made stays.
+async function showOlderFlights() {
+  const hex = flightsHex, sel = $('#flightsel');
+  sel.value = flightChoice;   // (the entry was only a way to ask)
+  sel.disabled = true;
+  await loadOlderFlights(hex);
+  if (hex !== flightsHex) return;   // another aircraft was chosen meanwhile
+  setFlights(recentSegs, hex);
+  syncFlightSelector();
 }
 function setAhead(v) {
   aheadMin = v;
