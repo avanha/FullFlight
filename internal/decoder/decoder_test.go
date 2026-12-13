@@ -1682,4 +1682,10 @@ func TestUnitedExpressPositionReport(t *testing.T) {
 	if want := "Position report 41.136N 104.141W FL344, M0.747, 385 kt"; r.Summary != want {
 		t.Errorf("summary %q", r.Summary)
 	}
+	if r.Wx == nil || *r.Wx.WindDirDeg != 4 || *r.Wx.WindKt != 46 || *r.Wx.TempC != -57 || r.GS == nil || *r.GS != 385 {
+		t.Errorf("wx %+v gs %v", r.Wx, r.GS)
+	}
+	if !strings.Contains(r.Text, "Wind 004\u00b0/46 kt, temperature -57\u00b0C") {
+		t.Errorf("text %q", r.Text)
+	}
 }

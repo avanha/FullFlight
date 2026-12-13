@@ -46,6 +46,13 @@ func decodeUAExpress(m Message) (Result, bool) {
 		r.Dir = Downlink
 	}
 	r.Pos = &Pos{Lat: lat, Lon: lon, AltFt: &alt, Basis: BasisReceipt}
+	// The wind and temperature are what the other position reports give a Result's Wx, so they reach the wind barb and the stored columns,
+	// and the ground speed with them; withWind adds the line "Wind 004°/46 kt, temperature -57°C" to the text.
+	dir, kt, temp, gs := num(g[8]), num(g[9]), num(g[10]), num(g[11])
+	if dir <= 360 && kt <= 250 {
+		r.Wx = &Weather{WindDirDeg: &dir, WindKt: &kt, TempC: &temp}
+	}
+	r.GS = &gs
 	r.Summary = fmt.Sprintf("Position report %s FL%03.0f, M%.3f, %.0f kt", latlon(lat, lon), alt/100, mach, num(g[11]))
 	r.Text = r.Summary
 	return r, true

@@ -193,7 +193,7 @@ the 31st. Formats that carry their own full date and time are therefore placed a
   was received. Read from 56 reports of one aircraft (N967QS), not a specification.
 - **United Express, label 32** (`P,R,2026-12-13 17:31:33,5952,60100,N41.136 W104.141,34378,004,46,-57,385,428,747,,`, every few minutes) carries its own
   time, two figures that fall through the flight (fuel on board and gross weight, by how they change), the position in decimal degrees, the altitude in feet, the wind
-  (from 004 degrees at 46 knots), the temperature, ground speed, true airspeed and Mach in thousandths. The speeds agree with the wind and temperature. It is placed at when it was received (it arrives within seconds of its time).
+  (from 004 degrees at 46 knots), the temperature, ground speed, true airspeed and Mach in thousandths. The wind and temperature are shown in the decoded text and stored as for the other position reports. The speeds agree with the wind and temperature. It is placed at when it was received (it arrives within seconds of its time).
   Read from 92 reports of one aircraft (N743SK), not a specification. The same aircraft's labels 12 and 47 (`P,R,time,fuel,R,N38.798 W104.700,` at the gate) are not read.
 - **POSRPT** (label 80, Delta and Fiji Airways: `3N01 POSRPT 0039/30 KLAX/ZSPD .N501DN`, then `/POS N34414W119598/ALT 252/MCH
   759/FOB 2022` and `/TME 1941/WND 239 032/OAT -029/TAS 0462/ETA 0925`) gives position in degrees and tenths of minutes, flight
