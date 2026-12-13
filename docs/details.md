@@ -191,10 +191,6 @@ the 31st. Formats that carry their own full date and time are therefore placed a
   (fuel on board and its burn, by the rate) and the next three fixes along the route, nearest first (a runway or dashes near the ground). The fixes are placed on the map
   from the navigation database as an FMS report's are, in the "on its route" style, and without times: the ones after two of them do not agree with the distances. It has no time of its own, so it is placed at when it
   was received. Read from 56 reports of one aircraft (N967QS), not a specification.
-- **United Express, label 32** (`P,R,2026-12-13 17:31:33,5952,60100,N41.136 W104.141,34378,004,46,-57,385,428,747,,`, every few minutes) carries its own
-  time, two figures that fall through the flight (fuel on board and gross weight, by how they change), the position in decimal degrees, the altitude in feet, the wind
-  (from 004 degrees at 46 knots), the temperature, ground speed, true airspeed and Mach in thousandths. The wind and temperature are shown in the decoded text and stored as for the other position reports. The speeds agree with the wind and temperature. It is placed at when it was received (it arrives within seconds of its time).
-  Read from 92 reports of one aircraft (N743SK), not a specification. The same aircraft's labels 12 and 47 (`P,R,time,fuel,R,N38.798 W104.700,` at the gate) are not read.
 - **POSRPT** (label 80, Delta and Fiji Airways: `3N01 POSRPT 0039/30 KLAX/ZSPD .N501DN`, then `/POS N34414W119598/ALT 252/MCH
   759/FOB 2022` and `/TME 1941/WND 239 032/OAT -029/TAS 0462/ETA 0925`) gives position in degrees and tenths of minutes, flight
   level, Mach, wind (a negative direction is 180 to 360, so -142 is 218), temperature, and the origin and destination, which
@@ -1080,8 +1076,15 @@ times in them join the evidence for a flight's route and departure.
   (they fall together by the fuel burned, and what is left when the fuel is taken off is the same all flight). What the fields are was worked out from
   the reports: the ground speed is how fast the position moves between two reports (521 and 508 kt against 515), the difference between it and the true airspeed is the
   wind's part along the track (94 kt from 353 degrees on a track of 150: 85 kt), and the Mach number is the true airspeed at that temperature.
-  What the `E` after the `P` says is not known. The text does not name the airline: the summary takes it from the flight airframes.io tagged the
+  The letter after the `P` is the aircraft, going by the type strings in their label 1B messages: `E` for the Embraer 175 and `R` for the CRJs (N743SK's
+  reports are `P,R,…,N41.136 W104.141,…`, with no space after the letter, and may have a one-digit wind speed and a signed temperature, `+05`). The text does not name the airline: the summary takes it from the flight airframes.io tagged the
   message with (`SkyWest position report 40.309N 105.041W, FL171, ETA 20:44Z`). The wind draws as a barb on the map.
+  The same aircraft send small events on other labels, read from N743SK's start-up on 12 Dec and from N639SY: label `1E` gives an engine or the APU
+  running or stopped (`P,R,2026-12-12 14:42:19,6144,1,R,` is engine 1 running, `2` the second engine, `A,S` the APU stopped: N743SK sent engine 1,
+  engine 2, then the APU stopped, in that order); label `13` a door open or closed (`PF,C`; PF, CA and CF were all closed before the pushback, so they
+  are doors, PF the passenger door forward and CA and CF probably the cargo doors; the names are a guess); labels `12` and `47` a position at the
+  airport (label `12` has an `R` or `S` before it, what they say is not known). Each carries the fuel on board in pounds first. The positions are
+  drawn on the map with no altitude.
 
 - **Alaska Airlines** (read from N956AK and checked against its track). Label `80` movement messages: `1101 OFFRP 1388/31 KBUR/KSEA .N956AK`
   with `/OUT 1744/OFF 1804/…/ETA 2004` (left the gate, wheels up, ETA), `ONRP` (`/ON`), `INRANG` (a new ETA near the destination)

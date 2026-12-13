@@ -81,3 +81,52 @@ func TestRegionalPositionReportsAgreeWithEachOther(t *testing.T) {
 		t.Errorf("Mach %.3f", m)
 	}
 }
+
+// The CRJs write the position without a space after the letter, and send small events on other labels (N743SK, N639SY).
+func TestRegionalCRJPositionAndEvents(t *testing.T) {
+	r, o := alaska(t, "32", "P,R,2026-12-13 17:31:33,5952,60100,N41.136 W104.141,34378,004,46,-57,385,428,747,,")
+	if r.Kind != KindOps || r.Pos == nil || r.Pos.Lat != 41.136 || r.Pos.Lon != -104.141 || *r.Pos.AltFt != 34378 || o.Info["fuel_lb"] != "5952" || o.Info["mach"] != "0.747" {
+		t.Fatalf("%v %+v %+v", r.Kind, r.Pos, o)
+	}
+	if w := r.Wx; w == nil || *w.WindDirDeg != 4 || *w.WindKt != 46 || *w.TempC != -57 || !strings.Contains(r.Text, "wind 004\u00b0/46kt, -57\u00b0C") {
+		t.Errorf("weather %+v %q", w, r.Text)
+	}
+	// a one-digit wind speed, and a temperature with a sign in front
+	r, _ = Decode(Message{Label: "32", Text: "P,R,2026-12-12 04:40:02,3624,58800,N38.711 W104.685,7644,330,9,+06,134,146,225,,"})
+	if r.Kind != KindOps || r.Wx == nil || *r.Wx.WindKt != 9 || *r.Wx.TempC != 6 {
+		t.Errorf("%v %+v", r.Kind, r.Wx)
+	}
+	for _, c := range []struct{ label, text, summary, line string }{
+		{"1E", "P,E,2026-12-13 19:11:53,5940,A,S,191153,", "Airline APU stopped", "fuel 5,940 lb"},
+		{"1E", "P,R,2026-12-12 14:42:19,6144,1,R,", "Airline engine 1 running", "fuel 6,144 lb"},
+		{"1E", "P,R,2026-12-12 14:43:39,6148,2,R,", "Airline engine 2 running", ""},
+		{"13", "P,R,2026-12-12 14:29:30,6196,PF,C,", "Airline door PF closed", ""},
+		{"13", "P,R,2026-12-08 12:19:13,3668,PF,O,", "Airline door PF open", ""},
+		{"12", "P,R,2026-12-12 14:30:15,6196,R,N38.798 W104.700,", "Airline position report 38.798N 104.700W, R", ""},
+		{"47", "P,E,2026-12-11 20:59:49,10760,N 40.502 W 122.296,", "Airline position report 40.502N 122.296W", ""},
+	} {
+		r, _ := Decode(Message{Label: c.label, Text: c.text})
+		if r.Kind != KindOps || r.Summary != c.summary || (c.line != "" && !strings.Contains(r.Text, c.line)) {
+			t.Errorf("%s %q: %v %q", c.label, c.text, r.Kind, r.Summary)
+		}
+	}
+	if r, _ := Decode(Message{Label: "12", Text: "P,R,2026-12-12 14:30:15,6196,R,N38.798 W104.700,"}); r.Pos == nil || r.Pos.Lat != 38.798 || r.Pos.AltFt != nil {
+		t.Errorf("a position with no altitude: %+v", r.Pos)
+	}
+	if r, _ := Decode(Message{Label: "1E", Text: "P,R,2026-12-12 14:42:19,6144,1,R,", Flight: "OO4677"}); !strings.HasPrefix(r.Summary, "SkyWest engine 1 running") {
+		t.Errorf("the airline from the flight: %q", r.Summary)
+	}
+	for _, bad := range []string{
+		"P,R,2026-12-12 14:42:19,6144,3,R,",   // no such engine
+		"P,R,2026-12-12 14:42:19,6144,1,X,",   // no such state
+		"P,R,2026-12-12 14:42:19,6144,A,S,19", // a time cut short
+		"P,R,2026-12-12 25:42:19,6144,1,R,",   // no such time
+	} {
+		if r, _ := Decode(Message{Label: "1E", Text: bad}); r.Kind == KindOps {
+			t.Errorf("read %q as %q", bad, r.Summary)
+		}
+	}
+	if r, _ := Decode(Message{Label: "47", Text: "P,R,2026-12-12 14:30:15,6196,R,N38.798 W104.700,"}); r.Kind == KindOps {
+		t.Errorf("a label 47 position has no state letter")
+	}
+}

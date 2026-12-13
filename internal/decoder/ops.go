@@ -148,9 +148,13 @@ func parseOps(label, text string) (opsParsed, bool) {
 			return p, true
 		}
 		if label == "12" {
-			return parseWestJetPosition(text)
+			if p, ok := parseWestJetPosition(text); ok {
+				return p, true
+			}
 		}
-		return opsParsed{}, false
+		return parseRegionalEvent(label, text)
+	case "1E", "47":
+		return parseRegionalEvent(label, text)
 	case "31":
 		return parseCathayMovement(text)
 	case "Q2":
