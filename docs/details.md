@@ -184,7 +184,7 @@ the 31st. Formats that carry their own full date and time are therefore placed a
 
 - **`*POS`** (label H1, UPS 747s: `*POS` then `10281029N3913W12315380278062848M6021298`) carries MMDDHHMM in UTC, latitude `DDMM`,
   longitude `DDDMM`, flight level, wind from (direction, knots), Mach in thousandths, temperature (`M` minus, `P` plus), a digit
-  we cannot explain, and a four digit number that falls through the flight (fuel, by the rate). Late ones show up where the flight was, with a note saying how late they were delivered. On the way down one more arrives with a ground address in front (`/SDFAD5X.*POS`) and the route behind (`...0367TODHKGANC`, IATA
+  we cannot explain, and a four digit number that falls through the flight (fuel, by the rate). Some airlines write the minutes with a tenth (`N40536W105149`, 40°53.6′ N 105°14.9′ W). Late ones show up where the flight was, with a note saying how late they were delivered. On the way down one more arrives with a ground address in front (`/SDFAD5X.*POS`) and the route behind (`...0367TODHKGANC`, IATA
   codes): shown as `top of descent VHHH→PANC`, and it counts as a route report.
 - **POSRPT** (label 80, Delta and Fiji Airways: `3N01 POSRPT 0039/30 KLAX/ZSPD .N501DN`, then `/POS N34414W119598/ALT 252/MCH
   759/FOB 2022` and `/TME 1941/WND 239 032/OAT -029/TAS 0462/ETA 0925`) gives position in degrees and tenths of minutes, flight

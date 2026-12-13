@@ -910,6 +910,17 @@ func TestResolveDayTime(t *testing.T) {
 	}
 }
 
+// A *POS report with the minutes to a tenth. Real message (12 December, over Colorado).
+func TestPosReportTenthsOfAMinute(t *testing.T) {
+	r, _ := Decode(Message{Label: "H1", Text: "*POS\r\n12131531N40536W105149330349055790M5510608"})
+	if r.Kind != KindPOS || r.Pos == nil || math.Abs(r.Pos.Lat-(40+53.6/60)) > 1e-6 || math.Abs(r.Pos.Lon+(105+14.9/60)) > 1e-6 || *r.Pos.AltFt != 33000 {
+		t.Fatalf("%v %+v", r.Kind, r.Pos)
+	}
+	if *r.Wx.WindDirDeg != 349 || *r.Wx.WindKt != 55 || *r.Wx.TempC != -55 || r.Fields["mach"] != 0.79 {
+		t.Errorf("%+v %v", r.Wx, r.Fields)
+	}
+}
+
 // UPS's satellite header in front of ADS-C, CPDLC and *POS: the message is what it would have been without it.
 func TestUPSSatcomWrapper(t *testing.T) {
 	// A downlink ADS-C report from the Pacific, flight UPS6059.
