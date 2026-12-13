@@ -277,13 +277,20 @@ var migrations = []string{
 func Open(path string) (*Store, error) {
 	dsn := path
 	if path != ":memory:" {
-		dsn = "file:" + path + "?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)"
+		dsn = "file:" + path + "?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)&_txlock=immediate"
 	}
 	db, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, err
 	}
-	db.SetMaxOpenConns(1) // single writer; keeps :memory: coherent too
+	if path == ":memory:" {
+		db.SetMaxOpenConns(1) // each connection would be its own empty database
+	} else {
+		// WAL lets reads run beside each other and beside the one writer, so a click that asks for a track, the messages and the plan
+		// is not served one after another behind the polling's writes. (A write waits for the writer's lock, up to busy_timeout; see
+		// _txlock=immediate in the address: a transaction takes the write lock when it begins, so it waits for it and is not failed later by a write that got in first.)
+		db.SetMaxOpenConns(4)
+	}
 	if _, err := db.Exec(schema); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("migrate: %w", err)

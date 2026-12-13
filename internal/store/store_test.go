@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -1596,5 +1597,48 @@ func TestMessageKindIndexIsUsed(t *testing.T) {
 	}
 	if !strings.Contains(plan, "message_hex_kind_ts") {
 		t.Errorf("plan %q", plan)
+	}
+}
+
+// Reads run beside each other and beside writes on a file database (the page asks for a track, messages and a plan at once while the
+// polling writes), and writers that take the lock in a transaction wait for each other and do not fail with "database is locked".
+func TestConcurrentReadsAndWrites(t *testing.T) {
+	s, err := Open(filepath.Join(t.TempDir(), "m.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	now := time.Date(2026, 12, 13, 12, 0, 0, 0, time.UTC)
+	errs := make(chan error, 200)
+	var wg sync.WaitGroup
+	for w := 0; w < 3; w++ {
+		wg.Add(1)
+		go func(w int) {
+			defer wg.Done()
+			for i := 0; i < 20; i++ {
+				if _, err := s.SetManualType("780AB8", []string{"B744", "A359"}[(w+i)%2], now); err != nil {
+					errs <- err
+				}
+				if err := s.SetManualRoute("780AB8", now.Add(time.Duration(w*100+i)*time.Hour), now.Add(time.Duration(w*100+i+1)*time.Hour), "KSFO", "VHHH", now); err != nil {
+					errs <- err
+				}
+			}
+		}(w)
+	}
+	for r := 0; r < 4; r++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for i := 0; i < 40; i++ {
+				if _, err := s.KnownAirframes(); err != nil {
+					errs <- err
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Error(err)
 	}
 }
