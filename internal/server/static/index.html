@@ -2505,10 +2505,18 @@ function renderFixes() {
   }
   ul.replaceChildren(...items);
   if (fixData) {
-    const nav = fixData.database_names ? `navigation database: ${fixData.database_names.toLocaleString()} names${fixData.database_cycle ? ', cycle ' + fixData.database_cycle : ''}${fixData.faa_cycle ? ', FAA ' + fixData.faa_cycle : ''}`
-                                       : 'no navigation database loaded';
-    $('#fixstat').textContent = `${fixData.learned_names} fixes learned from messages (${fixData.learned_positions} positions) · ${nav}`;
+    $('#fixstat').textContent = `${fixData.learned_names} fixes learned from messages (${fixData.learned_positions} positions) · ${navDatabaseText(fixData)}`;
   }
+}
+
+// What the navigation database holds, by where it came from: the older X-Plane data (fixes and navaids, less the fixes the FAA's list
+// replaced) and the FAA's list (how many of its fixes replaced an older one, and how many the older data did not have).
+function navDatabaseText(d) {
+  if (!d.database_names) return 'no navigation database loaded';
+  const n = v => (v || 0).toLocaleString('en-US');
+  const old = `${d.database_cycle ? d.database_cycle + ': ' : 'older data: '}${n(d.old_fixes - (d.faa_replaced || 0))} fixes${d.faa_replaced ? ` (${n(d.faa_replaced)} replaced by the FAA's)` : ''}, ${n(d.old_navaids)} navaids`;
+  const faa = d.faa_cycle ? `; FAA ${d.faa_cycle}: ${n(d.faa_fixes)} fixes, ${n(d.faa_replaced)} replacing older ones, ${n(d.faa_new)} new` : '; no FAA list';
+  return `navigation database, ${n(d.database_names)} names: ${old}${faa}`;
 }
 
 async function loadFixes() {

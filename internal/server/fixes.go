@@ -35,7 +35,12 @@ type fixesJSON struct {
 	DatabaseNames    int       `json:"database_names"`
 	DatabaseCycle    string    `json:"database_cycle,omitempty"`
 	FAACycle         string    `json:"faa_cycle,omitempty"` // the day the FAA's list of US fixes took effect, if it is loaded
-	More             bool      `json:"more,omitempty"`      // the database had more matches than are listed
+	FAAFixes         int       `json:"faa_fixes,omitempty"`
+	FAAReplaced      int       `json:"faa_replaced,omitempty"` // older fixes the FAA's list replaced
+	FAANew           int       `json:"faa_new,omitempty"`      // its fixes the older data did not have
+	OldFixes         int       `json:"old_fixes,omitempty"`    // the older data's fixes, as loaded
+	OldNavaids       int       `json:"old_navaids,omitempty"`
+	More             bool      `json:"more,omitempty"` // the database had more matches than are listed
 	Fixes            []fixJSON `json:"fixes"`
 }
 
@@ -52,7 +57,8 @@ func (s *Server) fixes(w http.ResponseWriter, r *http.Request) {
 	out := fixesJSON{LearnedPositions: len(sums), DatabaseNames: nav.Len(), Fixes: []fixJSON{}}
 	if nav != nil {
 		out.DatabaseCycle = nav.Cycle
-		out.FAACycle = nav.FAACycle
+		out.FAACycle, out.FAAFixes, out.FAAReplaced, out.FAANew = nav.FAACycle, nav.FAAFixes, nav.FAAReplaced, nav.FAANew
+		out.OldFixes, out.OldNavaids = nav.Fixes, nav.Navaid
 	}
 	names := map[string]bool{}
 	for _, f := range sums {

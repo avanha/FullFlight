@@ -43,12 +43,13 @@ func inFAAArea(p Point) bool {
 	return p.Lat >= 13 && p.Lat <= 72 && (p.Lon <= -60 || p.Lon >= 140)
 }
 
-// replaceFixes removes the fixes of a name that lie in the FAA's area.
-func (d *DB) replaceFixes(name string) {
+// replaceFixes removes the fixes of a name that lie in the FAA's area, and says how many it removed.
+func (d *DB) replaceFixes(name string) int {
 	old := d.byName[name]
 	if len(old) == 0 {
-		return
+		return 0
 	}
+	removed := 0
 	var keep []Point
 	for _, p := range old {
 		if p.Kind == "fix" && inFAAArea(p) {
@@ -60,6 +61,7 @@ func (d *DB) replaceFixes(name string) {
 				}
 			}
 			d.grid[c] = rest
+			removed++
 			continue
 		}
 		keep = append(keep, p)
@@ -69,6 +71,7 @@ func (d *DB) replaceFixes(name string) {
 	} else {
 		d.byName[name] = keep
 	}
+	return removed
 }
 
 // parseFAAFix reads FIX_BASE.csv: a header row, then one row a fix. Columns are found by name; a row without a usable name and
@@ -112,7 +115,11 @@ func parseFAAFix(d *DB, r io.Reader) error {
 		if d.FAACycle == "" && eff < len(rec) && len(rec[eff]) == 10 {
 			d.FAACycle = rec[eff][:4] + "-" + rec[eff][5:7] + "-" + rec[eff][8:]
 		}
-		d.replaceFixes(rec[id])
+		if n := d.replaceFixes(rec[id]); n > 0 {
+			d.FAAReplaced += n
+		} else {
+			d.FAANew++
+		}
 		d.Add(rec[id], Point{la, lo, "fix"})
 		d.FAAFixes++
 	}

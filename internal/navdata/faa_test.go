@@ -32,6 +32,9 @@ func TestFAAFixesAddAndReplace(t *testing.T) {
 	if d.FAAFixes != 3 || d.FAACycle != "2026-11-26" {
 		t.Errorf("%d fixes, cycle %q", d.FAAFixes, d.FAACycle)
 	}
+	if d.FAAReplaced != 1 || d.FAANew != 2 {
+		t.Errorf("replaced %d, new %d: MUKPE replaced an older fix; LPINE (its older one is in Europe) and JOULE (its older one is a navaid) are new", d.FAAReplaced, d.FAANew)
+	}
 	if p := d.Lookup("MUKPE"); len(p) != 1 || p[0].Lat < 39.9 || p[0].Lon > -106.5 {
 		t.Errorf("MUKPE %+v", p)
 	}

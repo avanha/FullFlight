@@ -2217,6 +2217,15 @@ highlightGroup = null;
   assert.strictEqual(document.querySelector('#notespanel').hidden, true, 'the notes panel of the previous aircraft is closed');
   flightData.length = 0; planData.length = 0;
 
+  // 9b. the Fixes tab's status line says where the navigation database's fixes came from, and how many the FAA's list replaced
+  {
+    const say = d => vm.runInContext(`navDatabaseText(${JSON.stringify(d)})`, ctx);
+    assert.strictEqual(say({database_names: 130000, database_cycle: '2013.10', old_fixes: 119720, old_navaids: 16633, faa_cycle: '2026-11-26', faa_fixes: 70089, faa_replaced: 20000, faa_new: 50000}),
+      "navigation database, 130,000 names: 2013.10: 99,720 fixes (20,000 replaced by the FAA's), 16,633 navaids; FAA 2026-11-26: 70,089 fixes, 20,000 replacing older ones, 50,000 new");
+    assert.strictEqual(say({database_names: 5, database_cycle: '2013.10', old_fixes: 4, old_navaids: 1}), 'navigation database, 5 names: 2013.10: 4 fixes, 1 navaids; no FAA list');
+    assert.strictEqual(say({}), 'no navigation database loaded');
+  }
+
   // 10. an out-of-date navigation database is flagged on the Fixes tab, which has the button that fetches the FAA's list
   {
     const tab = () => byId['#tabfixes'], note = () => byId['#navnote'], btn = () => byId['#navupdate'];

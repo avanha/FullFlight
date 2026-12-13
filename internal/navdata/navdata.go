@@ -38,6 +38,8 @@ type DB struct {
 	// the FAA's list of US fixes, if there is one (faa.go): how many, and the day its cycle took effect, "2026-11-26"
 	FAAFixes int
 	FAACycle string
+	// how the FAA's list met the older one: older fixes it replaced (a fix of the same name in its area), and its fixes the older data did not have
+	FAAReplaced, FAANew int
 }
 
 type named struct {
