@@ -1278,7 +1278,7 @@ plan with no callsign, is matched on time alone.
 
 Some messages hold a route, apart from a position: a flight plan, an oceanic or pre-departure clearance, an FMS report with its plan, a
 **request for winds** (`REQPWI/WQ410.390:KYLLE.KAMPR…`, which names the fixes the flight computer is flying, and so shows the route ahead where
-no flight plan was heard), a **route sent to the aircraft** (`- #MDPOS/RFAVBET.LEPKI.N37000E160000…KYLLE…SIGNE`: the fixes its flight computer is to fly, in
+no flight plan was heard; when only its last block was heard, as with a long route into Denver, it reads "Wind request (last part only)" and draws the fixes that block names, leaving out the first name, which the block may have cut), a **route sent to the aircraft** (`- #MDPOS/RFAVBET.LEPKI.N37000E160000…KYLLE…SIGNE`: the fixes its flight computer is to fly, in
 blocks that each repeat the header, one of which can end inside a name; kind `route_uplink`, "Route sent to the aircraft: 35 points AVBET → SIGNE"), an ADS-C report that lists the waypoints it will reach, or a report that names the fixes ahead. Each is marked
 **route** in the message list. Selecting one draws its route on the map (in the highlight, with the names on hover), whether or not the message
 has a position of its own; a message with none shows the grey ghost plane where the flight path puts it, as for any message without a position,

@@ -1696,3 +1696,40 @@ func TestRouteUplink(t *testing.T) {
 		t.Errorf("%v %v", r.Kind, p.Route)
 	}
 }
+
+// Only the last block of a long request for winds was heard (N24993, UA761 EDDM→KDEN, the end of the route into Denver): the names and the closing
+// levels, read as a request that says it is partial. The first name may be the end of one cut by the block, so it is not kept.
+func TestWindRequestLastBlockOnly(t *testing.T) {
+	for _, text := range []string{
+		"#M1BDOUT.MALTE.BBOTL.AALLE.HEDDD.DEELO.FULLA.FFFAT.DOGGG.DOGGG.MSIMS.FRONZ.RW35R.EVAFA.YIMZO./DQ380/DU380/CQ340/CU3406FAF",
+		"DOUT.MALTE.BBOTL.AALLE.HEDDD.DEELO.FULLA.FFFAT.DOGGG.DOGGG.MSIMS.FRONZ.RW35R.EVAFA.YIMZO./DQ380/DU380/CQ340/CU3406FAF",
+	} {
+		r, err := Decode(Message{Label: "H1", Dir: Downlink, Text: text})
+		if err != nil {
+			t.Fatal(err)
+		}
+		p, _ := r.Fields["pwi"].(PWI)
+		if r.Kind != KindPWI || !p.Partial || p.What != "request" || len(p.Route) != 14 || p.Route[0] != "MALTE" || p.Route[13] != "YIMZO" || p.DescFL != 380 || p.ClimbFL != 340 {
+			t.Fatalf("%v %+v", r.Kind, p)
+		}
+		if want := "Wind request (last part only), 14 fixes MALTE → YIMZO: climb FL340, descent FL380"; r.Summary != want {
+			t.Errorf("summary = %q", r.Summary)
+		}
+	}
+	// a block that begins with the dot after a name keeps its first name; one behind a message number and header is read too
+	for _, c := range []struct {
+		text, want string
+	}{
+		{".HAYLY.JAPEE.JDIZL.JEEPR.JOBOB.KUURT.KIKME.LEETS.RW16L.D173E.SIGNE./DQ400/DU400/CQ320/CU320DF52", "Wind request (last part only), 11 fixes HAYLY → SIGNE: climb FL320, descent FL400"},
+		{"F46BUA0771#M1B.NOGON.OLBIM.AGAVO./DQ420/DU420/CQ380/CU380C80D", "Wind request (last part only), 3 fixes NOGON → AGAVO: climb FL380, descent FL420"},
+		{"F04BUA0060#M1BNEFER.BELTA.AVMEL.RW16./DQ420/DU420/CQ380/CU380C80D", "Wind request (last part only), 3 fixes BELTA → RW16: climb FL380, descent FL420"},
+	} {
+		if r, _ := Decode(Message{Label: "H1", Dir: Downlink, Text: c.text}); r.Summary != c.want {
+			t.Errorf("%q: %q", c.text, r.Summary)
+		}
+	}
+	// a short list of names ending in the same way is not taken for one
+	if r, _ := Decode(Message{Label: "H1", Dir: Downlink, Text: "AB.CD./DQ380/DU380/CQ340/CU3406FAF"}); r.Kind == KindPWI {
+		t.Errorf("two names read as a request")
+	}
+}

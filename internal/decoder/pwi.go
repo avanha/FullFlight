@@ -29,6 +29,7 @@ type PWI struct {
 	Route    []string    `json:"route,omitempty"`      // the fixes a request asks about
 	ClimbFL  int         `json:"climb_fl,omitempty"`
 	DescFL   int         `json:"descent_fl,omitempty"`
+	Partial  bool        `json:"partial,omitempty"` // only the last block of a request was heard: its levels and first fixes are missing
 }
 
 // WindLevel is the winds at one flight level, fix by fix.
@@ -53,7 +54,9 @@ type LevelWind struct {
 }
 
 var (
-	pwiHead    = regexp.MustCompile(`^(?:[A-Z0-9]{10})?(?:-#M[A-Z0-9]{1,2}|#M[A-Z0-9]{1,2})?(REQ|RES)?PWI/(.+)$`)
+	pwiHead = regexp.MustCompile(`^(?:[A-Z0-9]{10})?(?:-#M[A-Z0-9]{1,2}|#M[A-Z0-9]{1,2})?(REQ|RES)?PWI/(.+)$`)
+	// the last block of a long request on its own: fixes and the closing /DQ/DU/CQ/CU levels, with no REQPWI/ in front
+	pwiTail    = regexp.MustCompile(`^(?:[A-Z0-9]{10})?(?:-?#M[A-Z0-9]{1,2})?(\.?)([A-Z0-9]{1,7}(?:\.[A-Z0-9]{1,7}){2,})\./DQ(\d{3})/DU\d{3}/CQ(\d{3})/CU\d{3}`)
 	pwiBlock   = regexp.MustCompile(`-#M[A-Z0-9]`)
 	pwiCRC     = regexp.MustCompile(`[0-9A-F]{4}$`)
 	pwiWind    = regexp.MustCompile(`^(\d{3})(\d{2,3})$`)
@@ -66,7 +69,7 @@ func ParsePWI(text string) (PWI, bool) {
 	t := strings.Join(strings.Fields(text), "")
 	m := pwiHead.FindStringSubmatch(t)
 	if m == nil {
-		return PWI{}, false
+		return parsePWITail(t)
 	}
 	// the blocks of a long uplink were glued with their headers still in place
 	body := pwiCRC.ReplaceAllString(pwiBlock.ReplaceAllString(m[2], ""), "")
@@ -126,6 +129,23 @@ func ParsePWI(text string) (PWI, bool) {
 	if p.What == "winds" && len(p.Levels) == 0 && len(p.Climb) == 0 && len(p.Descent) == 0 {
 		return PWI{}, false
 	}
+	return p, true
+}
+
+// parsePWITail reads the last block of a request for winds heard without the ones before it. A block can begin in the middle of a name, so the
+// first name is dropped: it may be only the end of one, unless the block began with the dot between two.
+func parsePWITail(t string) (PWI, bool) {
+	m := pwiTail.FindStringSubmatch(t)
+	if m == nil {
+		return PWI{}, false
+	}
+	p := PWI{What: "request", Partial: true}
+	p.Route = strings.Split(m[2], ".")
+	if m[1] == "" {
+		p.Route = p.Route[1:]
+	}
+	p.DescFL, _ = strconv.Atoi(m[3])
+	p.ClimbFL, _ = strconv.Atoi(m[4])
 	return p, true
 }
 
@@ -238,13 +258,16 @@ func (p PWI) summary() string {
 		return s
 	case "request":
 		s := "Wind request"
+		if p.Partial {
+			s += " (last part only)"
+		}
 		if len(p.ReqFLs) > 0 {
 			s += " " + flList(p.ReqFLs)
 		}
 		if n := len(p.Route); n > 0 {
 			s += fmt.Sprintf(", %d fixes %s → %s", n, p.Route[0], p.Route[n-1])
 		}
-		if len(p.ReqFLs) == 0 && (p.ClimbFL > 0 || p.DescFL > 0) {
+		if (len(p.ReqFLs) == 0 || p.Partial) && (p.ClimbFL > 0 || p.DescFL > 0) {
 			s += fmt.Sprintf(": climb FL%d, descent FL%d", p.ClimbFL, p.DescFL)
 		}
 		return s

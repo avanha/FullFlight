@@ -154,6 +154,9 @@ func (s *Server) plans(w http.ResponseWriter, r *http.Request) {
 			switch {
 			case d.Fields.PWI != nil && d.Fields.PWI.What == "request":
 				names = d.Fields.PWI.Route
+				if d.Fields.PWI.Partial {
+					detail += " (last part only)"
+				}
 				levels := make([]string, 0, len(d.Fields.PWI.ReqFLs))
 				for _, fl := range d.Fields.PWI.ReqFLs {
 					levels = append(levels, fmt.Sprint(fl))
