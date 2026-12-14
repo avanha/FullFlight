@@ -157,7 +157,14 @@ func parseOps(label, text string) (opsParsed, bool) {
 	case "1E", "47":
 		return parseRegionalEvent(label, text)
 	case "31":
-		return parseCathayMovement(text)
+		if p, ok := parseCathayMovement(text); ok {
+			return p, true
+		}
+		return parseTakeoffData(text)
+	case "33":
+		return parseLandingData(text)
+	case "QP", "QQ", "QR", "QS":
+		return parseOOOI(label, text)
 	case "Q2":
 		return parseArrivalTime(text)
 	case "4T", "4Q":

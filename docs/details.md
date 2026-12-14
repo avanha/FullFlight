@@ -1087,6 +1087,31 @@ times in them join the evidence for a flight's route and departure.
   are doors, PF the passenger door forward and CA and CF probably the cargo doors; the names are a guess); labels `12` and `47` a position at the
   airport (label `12` has an `R` or `S` before it, what they say is not known). Each carries the fuel on board in pounds first. The positions are
   drawn on the map with no altitude.
+- **A321neo position reports** (read from N676FR, Frontier's; 127 reports from a week of flights). Sent twice, a second apart: label `21`,
+  `POSN 39.888W104.815,  70,195024,11119,32830,  23,-17,195730,KDEN` (the position in degrees, the fuel, the time hhmmss, the altitude, the wind, the
+  temperature, the time of arrival, the destination) and label `22`, the same without the arrival and destination and with the position in degrees,
+  minutes and seconds (`N 395316W1044854,-------,195024,11119, ,      , ,M 17,32830  23,  70,`, `M` for a minus). The wind direction is the
+  first three digits of `32830` and the speed the next figure (23 kt); the two digits after the direction (30) are not read, since they change at random
+  in the cruise. Zeros are written as spaces (`  176` is a wind from 001 degrees). Checked against the track: with that speed the cruise comes out at Mach
+  0.74 to 0.75 every time, with the two digits it comes out between 0.72 and 0.88. The fuel is hundreds of pounds: it falls 0.8 a minute in the cruise
+  (4,800 lb an hour, an A321neo's) and was 173 just after takeoff from LAX with 17,600 lb in the takeoff data. The summary reads `Airline position report
+  39.888N 104.815W, FL111, to KDEN, ETA 19:57Z`; the airline is named from the flight airframes.io tagged the message with. The wind draws as a barb.
+- **Out, off, on and in** (OOOI) on labels `QP`, `QQ`, `QR` and `QS`: the origin, the destination and the time (hhmm), then what the airline adds. Frontier's
+  (N676FR): `KLAXKDEN2005 176,220112` is wheels up at 20:05Z with 17,600 lb on board and the time of arrival (22:01:12); `QP` leaving the gate, `QR` landing
+  (`KDENKLAX1830 145,`), `QS` at the gate (`KDENKLAX1839 143 NO`, the `NO` is not known). The fuel is in hundreds of pounds: at takeoff it is what the takeoff
+  data gives as fuel on board (17,600), two minutes later the position report has 173, and the ground's reply to the gate message says "FUEL ON BOARD WAS
+  14300" for the 143 sent at 18:39. Fiji Airways' (`KLAXNFFN0715FI 0811/DD 24/FOB 0705/ETA 1737`: the flight, the day, the fuel in hundreds of kg, the time
+  of arrival) and a third airline's (`KCLTKBOS1358OS KBOS /FUL0199/APH 0137142`, read for its times only) are read too. The summary reads `Airline took
+  off KLAX→KDEN at 20:05Z, fuel 17,600 lb, ETA 22:01Z`. In Fiji's gate-out message a second time follows the first (`02550308`) that is not read.
+- **Takeoff and landing data** (Frontier's, label `31` and `33`), text the airline's ground system sends the crew, in blocks. `KLAX T/O DATA` gives the flight, the
+  release time, the passengers, the fuel on board, the takeoff weight (173,246 lb), and for each runway the V1, VR and V2 speeds and the flex temperature;
+  `KMIA LDG DATA` the flight, the landing weight (157.0, in thousands of pounds), the wind, temperature and altimeter setting. The crew's request for it is
+  `LDR01,6,J,08,KDEN,KMIA,09/12 ,12/09 ,…,157.0,` (the route, two runways, and the landing weight it expects). A block that does not hold the header (the later blocks of
+  the text) is left as it was; a figure that is not in the block heard is left out of the summary.
+- **Not read:** Frontier's label `14` (`5,,,Y,N,Y,KLAS,231918,6614,,,,,`) names the destination and a time of arrival that is the one in the position
+  reports (231918 is the 23:19:18 the position report gave at 21:43), but its first number and the last (6614 lb is exactly 3,000 kg, 16,755 is 7,600)
+  are not known: they are not the fuel on board. The engine and systems report (`A321,036757,1,2,TB000000/REP026,…`, about ten blocks with a few
+  hundred numbers in groups lettered A to J, a pair of lines for the two engines in each) has no known layout, and its fields have not been named.
 
 - **Alaska Airlines** (read from N956AK and checked against its track). Label `80` movement messages: `1101 OFFRP 1388/31 KBUR/KSEA .N956AK`
   with `/OUT 1744/OFF 1804/…/ETA 2004` (left the gate, wheels up, ETA), `ONRP` (`/ON`), `INRANG` (a new ETA near the destination)
@@ -1301,6 +1326,8 @@ A figure read in the wrong unit is out by a factor of 2.2 (pounds and kilograms)
 | Fiji Airways position report (A350-900) | hundreds of kg | 0.95 a minute: 95 kg a minute (2.2 times fewer than Delta's units, the pounds to kilograms ratio) |
 | `*POS` (UPS 747-400) | hundreds of pounds | 3.3 a minute: 9 t an hour |
 | Avianca 787 report | kg | 100 kg a minute (it is sent in kg, rounded to 100) |
+| Frontier A321neo position (labels 21 and 22), and OOOI (`QP` to `QS`) | hundreds of pounds | 0.8 a minute in the cruise: 4,800 lb an hour; 173 just after takeoff with 17,600 lb on board; 143 at the gate, which the ground's reply gives as 14,300 |
+| Fiji Airways OOOI (`FOB`) | hundreds of kg | the unit of its position reports (above); 70.5 t at takeoff from LAX for Nadi, 12.8 t on landing at Sydney |
 | SkyWest regional (E175, CRJ-700) | pounds | 3,600 an hour: 1,650 kg an hour in pounds, twice an E175's or CRJ's burn if kilograms |
 | NetJets label 10 | not known | 0.27 a minute falling: as hundreds of pounds that is more than a Citation Latitude burns, so it is shown without a unit |
 | WestJet label 12 | hundreds of pounds, a guess | no such report is stored now to test it against |
