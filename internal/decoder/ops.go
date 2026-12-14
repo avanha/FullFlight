@@ -214,7 +214,12 @@ func parseOps(label, text string) (opsParsed, bool) {
 	case "24":
 		return parseTKO(text)
 	case "22":
-		return parseSouthwestOff(text)
+		if p, ok := parseSouthwestOff(text); ok {
+			return p, true
+		}
+		return parseFrontierPosition(label, text)
+	case "21":
+		return parseFrontierPosition(label, text)
 	case "32":
 		return parseRegionalPosition(text)
 	}
