@@ -80,6 +80,75 @@ const ROLE_TEXT = {passed: w => `passed${w.t ? ' ' + fmtTime(w.t) : ''}${w.alt_f
 
 const reportTime = m => (m.lat != null && m.pos_t) ? m.pos_t : (m.at || m.t);   // (at: a message delivered late counts from when it was sent)
 
+// ---- one message in a list --------------------------------------------------------------------------------
+// The names a report gives for the fixes ahead (ADS-C and CPDLC), for the end of its row.
+function routeNames(m) {
+  const named = (m.route || []).filter(p => p.kind !== 'fixed' && p.name);
+  return named.length ? ' \u00b7 ' + named.map(p => (p.kind === 'next' ? 'next ' : 'then ') + p.name).join(', ') : '';
+}
+// One row of a message list, the same on the map page and the Heard page: the time (the report's own, with a dotted underline when it is not the
+// arrival), the kind, a "route" chip when it carries one, the summary, the chips and warnings that apply, the button for the details panel and the
+// text a click opens. `o` says what the page does with it: selected (is it the chosen one), expanded (the Set of ids that are open, which the row
+// keeps), onSelect(m) after a click has opened or closed it, and onInfo(m) for the button. A chip shows only for what the message has: one that
+// is another flight's (`elsewhere`) or is made of blocks (`parts`) only on the map page, whose history can say so.
+function messageRow(m, o) {
+  const d = el('div', 'msg' + (m.lat != null ? ' hasloc' : '') + (m.elsewhere ? ' elsewhere' : '') + (o.selected ? ' sel' : ''));
+  const t = el('time');
+  const rt = reportTime(m);
+  t.textContent = fmtDay(rt, true);
+  if (rt !== m.t) t.className = 'rt';   // dotted underline: this is the report time, not the arrival time
+  t.onmouseenter = () => {              // computed on hover so it is never stale
+    if (rt === m.t) { t.title = ago(m.t); return; }
+    const lag = Math.round((new Date(rt) - new Date(m.t)) / 1000);
+    t.title = [ago(rt), `report time ${fmtTime(rt)}`, `arrived ${fmtTime(m.t)}` +
+      (Math.abs(lag) >= 60 ? ` (report is ${dur(Math.abs(lag))} ${lag > 0 ? 'after' : 'before'} arrival)` : '')].join('\n');
+  };
+  d.append(t, el('span', 'kind', (m.kind || m.label || '?').replace('_', ' ')));
+  if (m.route_info) {   // it holds a route (a plan, a clearance, a request for winds, the fixes ahead): selecting it draws it. Beside the kind, so the two bubbles are together
+    const c = el('span', 'routechip', 'route');
+    c.title = 'This message carries a route: select it to draw it on the map';
+    d.append(c);
+  }
+  d.append(document.createTextNode((m.summary || m.kind || '') + routeNames(m)));
+  if (m.elsewhere) {
+    const c = el('span', 'elsechip', `\u2192 ${m.elsewhere.flight}`);
+    c.title = `airframes.io tagged this message with ${m.elsewhere.flight}, an earlier flight of this aircraft, so it probably belongs there: delivered late by a ground station, or sent before the flight number was changed`;
+    d.append(c);
+  }
+  if (m.parts && m.parts.length) {
+    const c = el('span', 'partchip', `+${m.parts.length} part${m.parts.length === 1 ? '' : 's'}`);
+    c.title = 'also received as ' + m.parts.map(x => `${fmtTime(x.t)} (label ${x.label})`).join(', ');
+    d.append(c);
+  }
+  for (const [flag, why] of [['\u26a0', m.mismatch], ['?', m.suspect], ['\u23f1', m.time_unverified && m.time_note]]) {
+    if (!why) continue;
+    const w = el('span', 'warn', flag);
+    w.title = why;
+    d.append(w);
+  }
+  const info = el('button', 'mpbtn', '\u24d8');   // in the top right corner of the row, whatever the text does
+  info.type = 'button'; info.title = 'How this message was received';
+  info.onclick = e => { e.stopPropagation(); o.onInfo(m); };
+  d.append(info);
+  const pre = el('pre');
+  pre.hidden = !o.expanded.has(m.id);
+  pre.textContent = [m.detail && m.detail !== m.summary ? m.detail : '',
+    m.mismatch ? 'airframes.io disagrees: ' + m.mismatch : '', m.suspect ? 'position suspect: ' + m.suspect : '',
+    m.time_note ? 'time: ' + m.time_note : '',
+    m.lat != null ? `position ${latlonText(m.lat, m.lon)}${m.alt_ft != null ? ', ' + num(m.alt_ft) + ' ft' : ''}` : '',
+    `label ${m.label}${m.dir ? ', ' + m.dir : ''}${m.station ? ', ' + m.station : ''}${m.rx_count > 1 ? `, heard ${m.rx_count}x` : ''}`,
+    m.assembled ? `put together here from the ${m.parts.length} blocks it arrived in: ${m.parts.map(x => fmtTime(x.t)).join(', ')}`
+      : m.parts && m.parts.length ? `also received as ${m.parts.length} shorter ${m.parts.length === 1 ? 'copy or block' : 'copies or blocks'}: ${m.parts.map(x => fmtTime(x.t)).join(', ')}` : '',
+    'raw: ' + m.raw].filter(Boolean).join('\n\n');
+  d.append(pre);
+  d.onclick = () => {
+    pre.hidden = !pre.hidden;
+    pre.hidden ? o.expanded.delete(m.id) : o.expanded.add(m.id);
+    o.onSelect(m);
+  };
+  return d;
+}
+
 const atisNames = m => m.airports.map(a => a.code).join(', ');
 const atisWhat = m => m.airports[0].wx || 'D-ATIS';   // a METAR or TAF request is marked like a D-ATIS one
 

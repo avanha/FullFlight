@@ -40,7 +40,7 @@ function newWorld(setup) {
   w.document = {querySelector: s => w.byId[s] ||= new El(s), createElement: t => new El(t), createTextNode: t => ({textContent: t, children: []}), hidden: false};
   w.body = {station: {ident: 'OV-KEIK-VDL', id: 237407385, lat: 39.97, lon: -105.09, airport: 'KEIK'}, minutes: 15, default_minutes: 15, options: [5, 10, 15, 30],
     asof: iso(NOW - 10000), aircraft: [PLACED, MSGPOS, NOPOS, HEXONLY, TWO].map(a => ({...a}))};
-  w.msgs = {A81A4C: [M(1, 300000), M(2, 60000, {lat: 40.1, lon: -104.9, alt_ft: 31000, detail: 'DETAIL TWO'})]};
+  w.msgs = {A81A4C: [M(1, 300000), M(2, 60000, {lat: 40.1, lon: -104.9, alt_ft: 31000, detail: 'DETAIL TWO', route_info: true})]};
   w.all = {A81A4C: [M(3, 3600000, {station: 'EB-LZIB'}), M(1, 300000), M(2, 60000)]};
   w.fail = null;
   w.fetch = async (url, opts = {}) => {
@@ -260,6 +260,11 @@ const btn = (w, id, label) => all(q(w, id)).find(e => e.tag === 'button' && (lab
   let ms = q(w, '#msgs').children;
   assert.deepStrictEqual(ms.map(m => text(m).match(/report \d/)[0]), ['report 2', 'report 1'], 'newest first');
   assert.ok(ms[0].className.includes('hasloc') && !ms[1].className.includes('hasloc'), 'a message with a position is marked');
+  // a row is the one the map page has (they are made by the same function): the kind, not the label, and the chip for a message that carries a route
+  { const kids = ms[0].children, ki = kids.findIndex(c => c.className === 'kind');
+    assert.strictEqual(kids[ki].textContent, 'ops report', 'the kind is named, not the label');
+    assert.strictEqual(kids[ki + 1].className, 'routechip', 'a message that carries a route is marked, right after the kind');
+    assert.ok(!ms[1].children.some(c => c.className === 'routechip'), 'one that does not is not'); }
   assert.ok(!vis(ms[0]).includes('RAW TEXT'), 'the raw text waits to be asked for');
   ms[0].onclick();
   ms = q(w, '#msgs').children;

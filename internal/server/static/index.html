@@ -64,10 +64,6 @@
   .callout:active { cursor: grabbing; }
   .callout.box { background: #fff; color: #111; border: 1px solid #888; border-radius: 4px; padding: 3px 6px; font: 12px system-ui, sans-serif; width: max-content; max-width: 260px; white-space: normal; overflow-wrap: break-word; }
   .callout.atis { border-color: #7c3aed; }
-  .routechip { font-size: 10px; color: #0b5d7a; background: #e1f1f7; border-radius: 8px; padding: 0 5px; margin-left: 4px; white-space: nowrap; }
-  .partchip { font-size: 10px; color: #555; background: #eceff3; border-radius: 8px; padding: 0 5px; margin-left: 4px; white-space: nowrap; }
-  .msg.elsewhere { opacity: .55; }
-  .elsechip { margin-left: 6px; font-size: 11px; color: #92400e; background: #fef3c7; border-radius: 3px; padding: 0 4px; cursor: help; white-space: nowrap; }
   .fflag.latest { background: #c00; }
   #tabs { display: flex; gap: 2px; margin: 0 0 10px; border-bottom: 1px solid #ccc; }
   #tabs button { border: none; background: none; padding: 5px 12px; cursor: pointer; font: inherit; color: #555; border-bottom: 2px solid transparent; margin-bottom: -1px; }
@@ -2164,11 +2160,6 @@ async function showTrack(w, focus) {
 // ---- message list ---------------------------------------------------------
 // A position message is listed at the time the report itself carries, which can differ from when
 // airframes.io logged it (this station's messages arrive about 3 minutes before the time inside them).
-// An ADS-C report gives its predicted waypoints as coordinates; where we know their names, say so.
-function routeNames(m) {
-  const named = (m.route || []).filter(p => p.kind !== 'fixed' && p.name);
-  return named.length ? ' \u00b7 ' + named.map(p => (p.kind === 'next' ? 'next ' : 'then ') + p.name).join(', ') : '';
-}
 // ---- what a report predicted --------------------------------------------------------------
 // An ADS-C report lists the waypoints it expects to reach (with ETAs) and where the flight computer
 // expects to be after a fixed time; a CPDLC position report names the next fixes. Selecting such a
@@ -2325,72 +2316,15 @@ function renderMessages(msgs) {
     return [flightHeader(i), row];
   });
   box.replaceChildren(...(newer ? [newer] : []), ...(hidden ? [toggle] : []), ...withHeaders(sorted.map(m => {
-    const d = document.createElement('div');
-    d.className = 'msg' + (m.lat != null ? ' hasloc' : '') + (m.elsewhere ? ' elsewhere' : '');
-    const t = document.createElement('time');
-    const rt = reportTime(m);
-    t.textContent = new Date(rt).toISOString().slice(5, 19).replace('T', ' ') + 'Z';
-    if (rt !== m.t) t.className = 'rt';   // dotted underline: this is the report time, not the arrival time
-    t.onmouseenter = () => {              // computed on hover so it is never stale
-      if (rt === m.t) { t.title = ago(m.t); return; }
-      const lag = Math.round((new Date(rt) - new Date(m.t)) / 1000);
-      t.title = [ago(rt), `report time ${fmtTime(rt)}`, `arrived ${fmtTime(m.t)}` +
-        (Math.abs(lag) >= 60 ? ` (report is ${dur(Math.abs(lag))} ${lag > 0 ? 'after' : 'before'} arrival)` : '')].join('\n');
-    };
-    const k = document.createElement('span');
-    k.className = 'kind';
-    k.textContent = m.kind.replace('_', ' ');
-    d.append(t, k);
-    if (m.route_info) {   // it holds a route (a plan, a clearance, a request for winds, the fixes ahead): selecting it draws it. Beside the kind, so the two bubbles are together
-      const c = document.createElement('span');
-      c.className = 'routechip';
-      c.textContent = 'route';
-      c.title = 'This message carries a route: select it to draw it on the map';
-      d.append(c);
-    }
-    d.append(document.createTextNode(m.summary + routeNames(m)));
-    if (m.elsewhere) {
-      const c = document.createElement('span');
-      c.className = 'elsechip';
-      c.textContent = `\u2192 ${m.elsewhere.flight}`;
-      c.title = `airframes.io tagged this message with ${m.elsewhere.flight}, an earlier flight of this aircraft, so it probably belongs there: delivered late by a ground station, or sent before the flight number was changed`;
-      d.append(c);
-    }
-    if (m.parts && m.parts.length) {
-      const c = document.createElement('span');
-      c.className = 'partchip';
-      c.textContent = `+${m.parts.length} part${m.parts.length === 1 ? '' : 's'}`;
-      c.title = 'also received as ' + m.parts.map(x => `${fmtTime(x.t)} (label ${x.label})`).join(', ');
-      d.append(c);
-    }
-    for (const [flag, why] of [['⚠', m.mismatch], ['?', m.suspect], ['⏱', m.time_unverified && m.time_note]]) {
-      if (!why) continue;
-      const w = document.createElement('span');
-      w.className = 'warn'; w.textContent = flag; w.title = why;
-      d.append(w);
-    }
-    const info = document.createElement('button');   // in the top right corner of the row, whatever the text does
-    info.type = 'button'; info.className = 'mpbtn'; info.textContent = '\u24d8'; info.title = 'How this message was received';
-    info.onclick = e => { e.stopPropagation(); msgPanel.open(m); };
-    d.append(info);
-    const pre = document.createElement('pre');
-    pre.hidden = !expanded.has(m.id);
-    pre.textContent = [m.detail && m.detail !== m.summary ? m.detail : '',
-      m.mismatch ? 'airframes.io disagrees: ' + m.mismatch : '', m.suspect ? 'position suspect: ' + m.suspect : '',
-      m.time_note ? 'time: ' + m.time_note : '',
-      `label ${m.label}${m.dir ? ', ' + m.dir : ''}${m.station ? ', ' + m.station : ''}${m.rx_count > 1 ? `, heard ${m.rx_count}x` : ''}`,
-      m.assembled ? `put together here from the ${m.parts.length} blocks it arrived in: ${m.parts.map(x => fmtTime(x.t)).join(', ')}`
-        : m.parts && m.parts.length ? `also received as ${m.parts.length} shorter ${m.parts.length === 1 ? 'copy or block' : 'copies or blocks'}: ${m.parts.map(x => fmtTime(x.t)).join(', ')}` : '',
-      'raw: ' + m.raw].filter(Boolean).join('\n\n');
-    d.append(pre);
-    d.onclick = () => {
-      pre.hidden = !pre.hidden;
-      pre.hidden ? expanded.delete(m.id) : expanded.add(m.id);
-      selectedMsg = m.id;
-      recPicked();
-      applyHighlight(true);
-      if (msgPanel.isOpen()) msgPanel.open(m);   // the panel follows the message chosen
-    };
+    const d = messageRow(m, {
+      selected: m.id === selectedMsg, expanded,
+      onInfo: m => msgPanel.open(m),
+      onSelect: m => {
+        selectedMsg = m.id;
+        recPicked();
+        applyHighlight(true);
+        if (msgPanel.isOpen()) msgPanel.open(m);   // the panel follows the message chosen
+      }});
     rows.set(m.id, d);
     return d;
   })));
