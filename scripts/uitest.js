@@ -2049,6 +2049,16 @@ highlightGroup = null;
       assert.strictEqual(JSON.stringify(calls.copied), '["A81A4C"]');
       calls.copied.length = 0;
     }
+    {   // the time it was received (and the report's, when that is another) copies the same way, to the second
+      const nodes = body().children.flatMap(function w(n) { return [n, ...(n.children || []).flatMap(w)]; });
+      const times = nodes.filter(n => n.title === 'Double-click to copy' && /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\dZ$/.test(n.textContent));
+      assert.strictEqual(times.length >= 1, true, 'the received time can be double clicked');
+      calls.copied.length = 0;
+      await times[0].ondblclick({stopPropagation() {}});
+      assert.strictEqual(JSON.stringify(calls.copied), JSON.stringify([times[0].textContent]), 'and copies it as it is written');
+      calls.copied.length = 0;
+      assert.ok(nodes.some(n => /^ \([\d.]+[smhd] ago\)$/.test(n.text || '')), 'with how long ago after it');
+    }
     // a station airframes.io does not list, and a message with none
     await open(7002);
     assert.ok(text().includes("not in airframes.io's list") && !text().includes('KBFI-1'), 'an unlisted station: ' + text());

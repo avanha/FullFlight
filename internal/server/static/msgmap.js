@@ -207,6 +207,7 @@ function mpSection(title, rows) {
         if (i) dd.append(el('span', '', ' \u00b7 '));
         dd.append(id ? copyable(id) : el('span', '', '???'));
       });
+      if (v.after) dd.append(document.createTextNode(v.after));
     } else dd.textContent = v;
     dl.append(dt, dd);
   }
@@ -237,8 +238,8 @@ function mountMessagePanel() {
     const place = station && station.known ? [station.lat != null ? `${latlonText(station.lat, station.lon)}${station.fuzzed ? ' (approximate)' : ''}` : '',
       station.nearest_airport ? `near ${station.nearest_airport}` : '', station.country].filter(Boolean).join(', ') : '';
     const reception = [
-      ['Received', `${fmt(m.t)} (${ago(m.t)})`],
-      rt !== m.t ? ['Report time', `${fmt(rt)}${m.time_note ? ' \u2014 ' + m.time_note : ''}`] : null,
+      ['Received', {copy: [fmtDay(m.t, true, true)], after: ` (${ago(m.t)})`}],   // a double click copies the time, to the second, as written
+      rt !== m.t ? ['Report time', {copy: [fmtDay(rt, true, true)], after: m.time_note ? ' \u2014 ' + m.time_note : ''}] : null,
       ['Link', m.source],
       ['Frequency', m.freq != null ? `${m.freq.toFixed(3)} MHz` : ''],
       ['Signal', m.level != null ? `${m.level} dB` : ''],

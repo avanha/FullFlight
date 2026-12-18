@@ -733,7 +733,7 @@ nothing in how messages are handled depends on it.
 ### How a message was received
 
 The **ⓘ** in the top right corner of a message in the list opens a side panel (beside the notes panel; one at a time) with how the
-message reached us. **Reception**: when it arrived (and its report time, when that differs), the link (VHF, satellite, HF), the frequency in MHz and
+message reached us. **Reception**: when it arrived (and its report time, when that differs), each time written to the second (`2026-12-18 20:46:44Z`) and copied as written by a double click, the link (VHF, satellite, HF), the frequency in MHz and
 how many times it was heard. Reception, Station and Message are shaded blocks with a blue bar at their edge; the decoded and raw text, which have no fields, are plain. **Station**: its name (a link that opens that station on the Stations page, in a new tab, selected and brought into view), its location with country and nearest airport, its receiver
 software and its timeliness, whether it delivers late (all from airframes.io's list, the one the Stations page shows, asked for at most
 every five minutes).
