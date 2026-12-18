@@ -23,7 +23,7 @@ const send = (method, body) => ({method, headers: {'Content-Type': 'application/
 // ---- times and numbers: always UTC, always written the same way ----------------------------------------
 const fmt = t => new Date(t).toISOString().slice(0, 16).replace('T', ' ') + 'Z';          // 2026-10-30 18:48Z
 const fmtTime = t => new Date(t).toISOString().slice(11, 19) + 'Z';                        // 18:48:05Z
-const fmtDay = (t, secs) => new Date(t).toISOString().slice(5, secs ? 19 : 16).replace('T', ' ') + 'Z';   // 10-30 18:48Z, with seconds if asked
+const fmtDay = (t, secs, year) => new Date(t).toISOString().slice(year ? 0 : 5, secs ? 19 : 16).replace('T', ' ') + 'Z';   // 10-30 18:48Z, with seconds if asked, and the year (2026-10-30 18:48:05Z)
 function ago(t) {
   const s = Math.max(0, Math.round((Date.now() - new Date(t)) / 1000));
   if (s < 90) return s + 's ago';

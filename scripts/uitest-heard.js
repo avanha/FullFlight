@@ -40,7 +40,7 @@ function newWorld(setup) {
   w.document = {querySelector: s => w.byId[s] ||= new El(s), createElement: t => new El(t), createTextNode: t => ({textContent: t, children: []}), hidden: false};
   w.body = {station: {ident: 'OV-KEIK-VDL', id: 237407385, lat: 39.97, lon: -105.09, airport: 'KEIK'}, minutes: 15, default_minutes: 15, options: [5, 10, 15, 30],
     asof: iso(NOW - 10000), aircraft: [PLACED, MSGPOS, NOPOS, HEXONLY, TWO].map(a => ({...a}))};
-  w.msgs = {A81A4C: [M(1, 300000), M(2, 60000, {lat: 40.1, lon: -104.9, alt_ft: 31000, detail: 'DETAIL TWO'})]};
+  w.msgs = {A81A4C: [M(1, 300000), M(2, 60000, {lat: 40.1, lon: -104.9, alt_ft: 31000, detail: 'DETAIL TWO', route_info: true})]};
   w.all = {A81A4C: [M(3, 3600000, {station: 'EB-LZIB'}), M(1, 300000), M(2, 60000)]};
   w.fail = null;
   w.fetch = async (url, opts = {}) => {
@@ -168,6 +168,8 @@ const btn = (w, id, label) => all(q(w, id)).find(e => e.tag === 'button' && (lab
   const dot = () => w.markers.find(m => m.kind === 'circle' && m.o.radius === 4 && m.o.color === '#e8590c');
   const savedMsgs = w.msgs.A81A4C;
   w.msgs.A81A4C = [M(11, 480000, {kind: 'adsc', lat: 40.0, lon: -105.5, summary: 'ADS-C report', waypoints: [{name: 'BRONC', role: 'next', lat: 40.2, lon: -104.0, exact: true, how: 'ADS-C', t: iso(NOW + 600000)}]}),
+    M(14, 200000, {kind: 'wind_forecast', summary: 'Wind request FL410', route_info: true, plan: {id: 14, ids: [14], t: iso(NOW - 200000), kind: 'winds', detail: 'route of a request for winds at FL410', missing: ['RW16L'],
+      points: [{name: 'KAMPR', lat: 40.7, lon: -109, kind: 'fix'}, {name: 'SIGNE', lat: 39.5, lon: -104.9, kind: 'fix'}]}}),
     M(13, 250000, {kind: 'datis_request', summary: 'D-ATIS arrival request for KDEN', airports: [{code: 'KDEN', name: 'Denver International', lat: 39.86, lon: -104.67, type: 'arrival'}]})];
   dot().h.click(); await w.settle();
   assert.ok(w.calls.at(-1)[1] === '/api/heard/A81A4C/messages' && rowsOf(w, '#list')[0].className === 'sel', 'the aircraft is chosen');
@@ -175,6 +177,16 @@ const btn = (w, id, label) => all(q(w, id)).find(e => e.tag === 'button' && (lab
   assert.ok(q(w, '#msgs').children.some(m => m.className.includes('sel')), 'and marked in the list');
   const wp = icons(w, 'wpt-wrap');
   assert.ok(wp.length === 1 && tl(wp[0])[0].startsWith('BRONC \u2014 next fix'), 'the fix it named: ' + wp.map(x => tl(x)));
+  // what the report predicted is drawn as the map page draws it: the line from its position through the fixes still ahead, each ringed
+  assert.ok(lines(w).some(l => l.o.color === '#7b2cbf' && l.ll.length === 2 && l.ll[0][0] === 40.0 && l.ll[1][0] === 40.2), 'the line to the next fix');
+  assert.ok(w.markers.some(m => m.kind === 'circle' && m.o.radius === 9 && m.ll[0] === 40.2), 'with a ring at the fix');
+  // a message that carries a route draws it, as the map page does (the server sent it resolved, in the message), and says what is not placed
+  const windRow = q(w, '#msgs').children.find(r => text(r).includes('Wind request FL410'));
+  assert.ok(windRow && text(windRow).includes('route'), 'marked as carrying a route');
+  windRow.onclick(); await w.settle();
+  assert.ok(lines(w).some(l => l.o.color === '#1971c2' && l.ll.length === 2 && l.o.dashArray === '3 6'), 'the route is drawn in the colour of a request for winds');
+  assert.ok(w.markers.some(m => m.kind === 'circle' && m.ll[0] === 39.5 && tl(m).includes('not placed: RW16L') === false && tl(m)[0] === 'SIGNE'), 'with a hover for each point');
+  assert.ok(w.markers.some(m => m.kind === 'circle' && m.ll[0] === 40.7 && tl(m).includes('not placed: RW16L')), 'the first says what was not placed');
   w.map.offscreen = true;
   icons(w, 'atis-dot-wrap')[0].h.click(); await w.settle();
   const airport = w.markers.find(m => m.kind === 'circle' && m.o.radius === 6 && m.o.color === '#7c3aed' && m.ll[0] === 39.86);
@@ -260,6 +272,11 @@ const btn = (w, id, label) => all(q(w, id)).find(e => e.tag === 'button' && (lab
   let ms = q(w, '#msgs').children;
   assert.deepStrictEqual(ms.map(m => text(m).match(/report \d/)[0]), ['report 2', 'report 1'], 'newest first');
   assert.ok(ms[0].className.includes('hasloc') && !ms[1].className.includes('hasloc'), 'a message with a position is marked');
+  // a row is the one the map page has (they are made by the same function): the kind, not the label, and the chip for a message that carries a route
+  { const kids = ms[0].children, ki = kids.findIndex(c => c.className === 'kind');
+    assert.strictEqual(kids[ki].textContent, 'ops report', 'the kind is named, not the label');
+    assert.strictEqual(kids[ki + 1].className, 'routechip', 'a message that carries a route is marked, right after the kind');
+    assert.ok(!ms[1].children.some(c => c.className === 'routechip'), 'one that does not is not'); }
   assert.ok(!vis(ms[0]).includes('RAW TEXT'), 'the raw text waits to be asked for');
   ms[0].onclick();
   ms = q(w, '#msgs').children;

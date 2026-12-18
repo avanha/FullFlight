@@ -30,7 +30,7 @@ for (const page of ['index.html', 'airframes.html', 'backfill.html', 'stations.h
     assert.ok(/<script src="common\.js"><\/script>/.test(text) && text.indexOf('common.js') < text.indexOf('// ----'), `${name}: common.js before the page's script`);
     assert.ok(text.includes('<nav id="pagenav"></nav>') && text.includes(`mountNav();`), `${name}: the way back to the map`);
     if (name !== 'explain') assert.ok(ids.includes(name), `${name} is in the list of pages`);   // (the explain page is reached from a flight, not the menu)
-    for (const own of [/^const \$ = /m, /^const el = /m, /^function el\(/m, /^async function api\(/m, /^function ago\(/m, /^const fmt = /m, /^function copyText/m, /^const latlonText/m])
+    for (const own of [/^const \$ = /m, /^const el = /m, /^function el\(/m, /^async function api\(/m, /^function ago\(/m, /^const fmt = /m, /^function copyText/m, /^const latlonText/m, /^function routeNames/m, /className = 'routechip'/, /^function drawMessageRoute/m, /^function drawPrediction\b/m])
       assert.ok(!own.test(text.slice(text.indexOf('// ----'))), `${name}: writes ${own} again: it is in common.js`);
   }
   assert.deepStrictEqual(ids, ['airframes', 'heard', 'stations', 'stats', 'backfill', 'settings'], 'the pages the menu lists');
@@ -134,7 +134,7 @@ highlightGroup = null;
 
 (async () => {
   // run the page script; capture the two layer groups (track layer first, highlight second)
-  vm.runInContext(src + '\n;globalThis.__t = {slideDragTo, slideRelease, slideGrab: g => { slideGrip = g; }, recPicked, slideSnap, slideDist, SNAP_IN: SNAP_IN, SNAP_OUT: SNAP_OUT, slideKey, handleLeft, handleValue, TB_HANDLE, goCurrent, recNote, WX, wxSetMode, radarLayer, satGroup, map, cursorGroup, placeAt, clearGrey, satAtGroup, satAtUpdate, SAT, recLayer, recUpdate, recLoad, recFollow, planeIcon, paintShade, recHere, recSetShade, shadeLayer, get recShade() { return recShade; }, get recKeys() { return recKeys; }, get recAt() { return recAt; }, drawClearances, clearanceGroup, readAs, segOf, chooseFlight, syncFlightSelector, get flightChoice() { return flightChoice; }, get flightSegs() { return flightSegs; }, predGroup, projection, estimatedPaths, setTrackMode, thinPoints, bridgeGroup, walkRoute, choosePlan, drawPlan, planGroup, ghostAt, advance, drawProjection, wptGroup, projGroup, setAhead, pickMessage, get lonRef() { return lonRef; }, get selectedMsg2() { return selectedMsg; }, SOURCES, landingNote, refresh, showTrack, renderMessages, get selectedMsg(){return selectedMsg}, expanded, rows, markers, watches: () => watches};', ctx);
+  vm.runInContext(src + '\n;globalThis.__t = {slideDragTo, slideRelease, slideGrab: g => { slideGrip = g; }, recPicked, slideSnap, slideDist, SNAP_IN: SNAP_IN, SNAP_OUT: SNAP_OUT, slideKey, handleLeft, handleValue, TB_HANDLE, goCurrent, recNote, WX, wxSetMode, radarLayer, satGroup, map, cursorGroup, placeAt, clearGrey, satAtGroup, satAtUpdate, SAT, recLayer, recUpdate, recLoad, recFollow, planeIcon, paintShade, recHere, recSetShade, shadeLayer, get recShade() { return recShade; }, get recKeys() { return recKeys; }, get recAt() { return recAt; }, drawClearances, clearanceGroup, readAs, segOf, chooseFlight, syncFlightSelector, get flightChoice() { return flightChoice; }, get flightSegs() { return flightSegs; }, predGroup, projection, estimatedPaths, setTrackMode, thinPoints, bridgeGroup, walkRoute, choosePlan, drawPlan, planGroup, ghostAt, advance, drawProjection, wptGroup, projGroup, setAhead, pickMessage, get lonRef() { return lonRef; }, get selectedMsg2() { return selectedMsg; }, SOURCES, showAirport, landingNote, refresh, showTrack, renderMessages, get selectedMsg(){return selectedMsg}, expanded, rows, markers, watches: () => watches};', ctx);
   highlightGroup = groups[1];
   const t = ctx.__t;
   const grounded = t.planeIcon(90, {ageMs: 3600000, landed: true}).html;
@@ -805,8 +805,12 @@ highlightGroup = null;
     const uplink = {id: 8803, t: sent, kind: 'route_uplink', summary: 'Route sent to the aircraft: 3 points KYLLE \u2192 SIGNE', raw: '- #MDPOS/RF..', label: 'H1', rx_count: 1, route_info: true};
     planData.push({id: 8803, ids: [8803], t: sent, kind: 'route', detail: 'route sent to the aircraft', points: [
       {name: 'KYLLE', lat: 43.4, lon: -126.6, kind: 'fix'}, {name: 'KAMPR', lat: 40.7, lon: -109, kind: 'fix'}, {name: 'SIGNE', lat: 39.5, lon: -104.9, kind: 'fix'}], missing: []});
+    // and so is the route ahead with the times the aircraft predicts
+    const profile = {id: 8804, t: sent, kind: 'route_profile', summary: 'Predicted route ahead: 3 points, to 33.435N 112.012W at 05:45:00Z', raw: 'IDL0,..', label: 'H1', rx_count: 1, route_info: true};
+    planData.push({id: 8804, ids: [8804], t: sent, kind: 'profile', detail: 'route ahead with the times and altitudes the aircraft predicts', points: [
+      {name: '05:09:59Z 36000 ft', lat: 35.48, lon: -108.87, kind: 'given'}, {name: '05:17:59Z 36000 ft', lat: 34.84, lon: -109.69, kind: 'given'}, {name: '05:45:00Z 1190 ft', lat: 33.43, lon: -112.01, kind: 'given'}], missing: []});
     const keep = msgs.slice();
-    msgs.splice(0, msgs.length, winds, plain, uplink);
+    msgs.splice(0, msgs.length, winds, plain, uplink, profile);
     await t.showTrack(t.watches()[0], false);
     const chip = id => t.rows.get(id).children.find(c => c.className === 'routechip');
     assert.ok(chip(8801) && /select it to draw/.test(chip(8801).title), 'the message with a route is marked');
@@ -822,6 +826,10 @@ highlightGroup = null;
     t.pickMessage(8803); await wait();
     assert.ok(highlight.items.some(l => l.ll && l.ll.length === 3 && l.o.color === '#1971c2'), 'a route sent to the aircraft is drawn too');
     assert.ok(highlight.items.filter(l => l.tooltip).some(l => /route sent to the aircraft/.test(JSON.stringify(l.tooltip))), 'and says what it is');
+    t.pickMessage(8804); await wait();
+    assert.ok(highlight.items.some(l => l.ll && l.ll.length === 3 && l.o.color === '#1971c2'), 'the predicted route is drawn too');
+    assert.ok(highlight.items.filter(l => l.tooltip).some(l => /05:17:59Z 36000 ft/.test(JSON.stringify(l.tooltip))), 'with the time and height of each point');
+    assert.strictEqual(t.planGroup.items.length, 0, 'and is not the flight\'s plan');
     t.pickMessage(8802); await wait();
     assert.ok(!highlight.items.some(l => l.ll && l.ll.length === 3), 'selecting another message takes it away');
     msgs.splice(0, msgs.length, ...keep); planData.length = 0;
@@ -1297,6 +1305,22 @@ highlightGroup = null;
     // no airports, no diamonds
     const none = await draw(FPTS, FMSGS, true);
     assert.strictEqual(dotsOf(none).length, 0);
+
+    // the Airports tab marks the airport it shows the way these are marked (a purple ring with a white middle, no big circle round it) and holds its
+    // details in a label away from it, with the label's corner, not its middle, at the offset: a label this big would cover the airport otherwise
+    calls.circles.length = 0; calls.markers.length = 0; calls.lines.length = 0;
+    storage.calloutPos = '{}';
+    byId['#aptq'] = Object.assign(new El('input'), {value: ''});
+    t.showAirport({icao: 'KDEN', iata: 'DEN', name: 'Denver International Airport', city: 'Denver', lat: 39.86, lon: -104.67, elev_ft: 5434, why: ['destination of UAL177']});
+    const apt = calls.circles.filter(c => c.o.color === '#7c3aed' && c.o.radius === 6 && c.o.fillColor === '#fff');
+    assert.strictEqual(apt.length, 1, 'the ring of the D-ATIS airports');
+    assert.strictEqual(calls.circles.length, 1, 'and nothing else round it');
+    const aptLabel = labelOf({markers: calls.markers});
+    assert.ok(aptLabel && /\bcorner\b/.test(aptLabel.o.icon.html.className) && /\batis\b/.test(aptLabel.o.icon.html.className), 'the label is styled as theirs, anchored by its corner');
+    const aptText = descendants(aptLabel.o.icon.html).map(n => n.textContent).join('|');
+    assert.ok(aptText.includes('KDEN / DEN') && aptText.includes('Denver International Airport') && aptText.includes('destination of UAL177'), 'with the details the tab shows: ' + aptText);
+    assert.ok(Math.abs(aptLabel.ll[0] - 39.86) > 1e-6 || Math.abs(aptLabel.ll[1] + 104.67) > 1e-6, 'and held away from the airport');
+    assert.ok(calls.lines.some(l => l.o.color === '#7c3aed'), 'joined to it by a line');
   }
 
   // ===== 8r3. blocks and copies are listed under the whole message ====================================
@@ -2040,6 +2064,16 @@ highlightGroup = null;
       await ids[1].ondblclick({stopPropagation() {}});
       assert.strictEqual(JSON.stringify(calls.copied), '["A81A4C"]');
       calls.copied.length = 0;
+    }
+    {   // the time it was received (and the report's, when that is another) copies the same way, to the second
+      const nodes = body().children.flatMap(function w(n) { return [n, ...(n.children || []).flatMap(w)]; });
+      const times = nodes.filter(n => n.title === 'Double-click to copy' && /^\d{4}-\d\d-\d\d \d\d:\d\d:\d\dZ$/.test(n.textContent));
+      assert.strictEqual(times.length >= 1, true, 'the received time can be double clicked');
+      calls.copied.length = 0;
+      await times[0].ondblclick({stopPropagation() {}});
+      assert.strictEqual(JSON.stringify(calls.copied), JSON.stringify([times[0].textContent]), 'and copies it as it is written');
+      calls.copied.length = 0;
+      assert.ok(nodes.some(n => /^ \([\d.]+[smhd] ago\)$/.test(n.text || '')), 'with how long ago after it');
     }
     // a station airframes.io does not list, and a message with none
     await open(7002);

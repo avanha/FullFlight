@@ -1765,6 +1765,38 @@ func TestRouteUplinkIsServedAndMarked(t *testing.T) {
 	}
 }
 
+// The route ahead an `IDL0` message gives is served as it is, each point named by its time and altitude, and marks the message as carrying a route.
+func TestRouteProfileIsServedAndMarked(t *testing.T) {
+	st, _ := store.Open(":memory:")
+	defer st.Close()
+	now := time.Date(2026, 12, 17, 5, 0, 0, 0, time.UTC)
+	dec := `{"fields":{"profile":{"points":[{"lat":38.01,"lon":-105.78},{"lat":35.48,"lon":-108.87,"alt_ft":36000,"time":"050959"},{"lat":33.43,"lon":-112.01,"alt_ft":1190,"time":"054527"}]}}}`
+	for id, dt := range map[int64]time.Duration{1: -60, 2: -55} { // heard by two stations
+		st.AddMessage(store.Message{ID: id, Hex: "ABF9B1", T: now.Add(dt * time.Second), Label: "H1", Text: fmt.Sprint("IDL0,", id), Kind: "route_profile", Decoded: dec})
+	}
+	ts := httptest.NewServer((&Server{Store: st, Nav: navdata.New(), Now: func() time.Time { return now }}).Handler())
+	defer ts.Close()
+	_, body := do(t, "GET", ts.URL+"/api/plan/ABF9B1", "")
+	var plans []struct {
+		Kind   string
+		IDs    []int64
+		Points []struct {
+			Name     string
+			Lat, Lon float64
+		}
+	}
+	if err := json.Unmarshal([]byte(body), &plans); err != nil || len(plans) != 1 {
+		t.Fatalf("%v: %s", err, body)
+	}
+	if p := plans[0]; p.Kind != "profile" || len(p.Points) != 3 || p.Points[1].Name != "05:09:59Z 36000 ft" || p.Points[2].Lat != 33.43 || len(p.IDs) != 2 {
+		t.Errorf("%+v", p)
+	}
+	_, body = do(t, "GET", ts.URL+"/api/messages/ABF9B1", "")
+	if !strings.Contains(body, `"route_info":true`) {
+		t.Errorf("not marked: %s", body)
+	}
+}
+
 // A pre-departure clearance is served as its own route, from the origin airport along the cleared fixes, with no destination
 // point, and counts from the day and time it was issued, not from when a station delivered it.
 func TestPreDepartureClearanceIsServedAsItsOwnRoute(t *testing.T) {
@@ -2645,6 +2677,48 @@ func TestHeardMessagesOfOneAircraft(t *testing.T) {
 	}
 	if code, _ := do(t, "GET", ts.URL+"/api/heard/NOTHEX/messages", ""); code != 400 {
 		t.Errorf("a bad address: %d", code)
+	}
+}
+
+// A message the Heard page lists that carries a route comes with it resolved, as the map page's plans are, since it is not stored to be asked about: a
+// wind request that is marked (its decode is kept for that), and, of two places with a fix's name, the one nearest where the aircraft was.
+func TestHeardMessagesCarryTheirRoute(t *testing.T) {
+	st, _ := store.Open(":memory:")
+	defer st.Close()
+	clock := time.Date(2026, 12, 18, 21, 0, 0, 0, time.UTC)
+	nav := navdata.New()
+	nav.Add("KAMPR", navdata.Point{Lat: -34.0, Lon: 151.0, Kind: "fix"}) // the other side of the world: listed first
+	nav.Add("KAMPR", navdata.Point{Lat: 40.7, Lon: -109.0, Kind: "fix"})
+	nav.Add("SIGNE", navdata.Point{Lat: 39.5, Lon: -104.9, Kind: "fix"})
+	lat, lon := 40.5, -111.0
+	pwi := `{"fields":{"pwi":{"what":"request","route":["KAMPR","SIGNE"],"req_fls":[410]}}}`
+	f := &fakeHeard{msgs: []heard.Msg{
+		{Message: store.Message{ID: 1, T: clock, Label: "H1", Kind: "ops_report", Summary: "position", Text: "a", Lat: &lat, Lon: &lon}},
+		{Message: store.Message{ID: 2, T: clock, Label: "H1", Kind: "wind_forecast", Summary: "Wind request", Text: "b", Decoded: pwi}},
+		{Message: store.Message{ID: 3, T: clock, Label: "H1", Kind: "wind_forecast", Summary: "Winds", Text: "c", Decoded: `{"fields":{"pwi":{"what":"forecast"}}}`}},
+	}}
+	ts := httptest.NewServer((&Server{Store: st, Nav: nav, Now: func() time.Time { return clock }, Heard: f}).Handler())
+	defer ts.Close()
+	_, body := do(t, "GET", ts.URL+"/api/heard/A81A4C/messages", "")
+	var ms []struct {
+		ID        int64
+		RouteInfo bool `json:"route_info"`
+		Plan      *struct {
+			Kind   string
+			Points []struct {
+				Name     string
+				Lat, Lon float64
+			}
+		}
+	}
+	if err := json.Unmarshal([]byte(body), &ms); err != nil || len(ms) != 3 {
+		t.Fatalf("%v: %s", err, body)
+	}
+	if ms[0].Plan != nil || ms[2].Plan != nil || ms[2].RouteInfo {
+		t.Errorf("only the request carries a route: %+v", ms)
+	}
+	if p := ms[1].Plan; !ms[1].RouteInfo || p == nil || p.Kind != "winds" || len(p.Points) != 2 || p.Points[0].Lat != 40.7 {
+		t.Errorf("the wind request: %+v, marked %v", ms[1].Plan, ms[1].RouteInfo)
 	}
 }
 

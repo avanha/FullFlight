@@ -163,3 +163,22 @@ func TestResolve(t *testing.T) {
 		t.Errorf("missing %v", missing)
 	}
 }
+
+// Of two places with the first fix's name, the one nearest where the aircraft is, not the first listed.
+func TestResolveFromChoosesTheNameNearestTheAircraft(t *testing.T) {
+	lookup := func(name string) [][2]float64 {
+		if name == "KAMPR" {
+			return [][2]float64{{-34, 151}, {40.7, -109}}
+		}
+		return nil
+	}
+	airport := func(string) (float64, float64, bool) { return 0, 0, false }
+	plan := &Plan{Fixes: []Fix{{Name: "KAMPR"}}}
+	if pts, _ := Resolve(plan, lookup, airport); len(pts) != 1 || pts[0].Lat != -34 {
+		t.Errorf("with no hint the first: %+v", pts)
+	}
+	near := [2]float64{40.5, -111}
+	if pts, _ := ResolveFrom(plan, lookup, airport, &near); len(pts) != 1 || pts[0].Lat != 40.7 {
+		t.Errorf("with the aircraft near Utah: %+v", pts)
+	}
+}

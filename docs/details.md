@@ -300,6 +300,11 @@ request to adsb.lol carries it in the `X-API-Key` header, as in the example adsb
 key it refuses is answered 401, which pauses adsb.lol for an hour like any other refusal, so check the log for `adsb source refused us`.
 The key does not apply to the archive downloads for the backfill, which come from GitHub.
 
+If you have an airframes.io API key (feeders can ask for one; the account's tier sets the limits and how far back messages reach), put it in
+`config.yaml` as `airframes.api_key` and every request to airframes.io carries it as `Authorization: Bearer <key>`, as its authentication page
+describes. It answers without a key, so leaving it empty is fine. The key goes to airframes.io only and is dropped if a request is redirected to
+another host. A key it refuses shows in the log as `airframes.io: HTTP 401`. The polling and the 15 s floor on `station.refresh` are unchanged by a key.
+
 Every request to a service (the ADS-B sources, airframes.io, AeroDataBox) carries the User-Agent `FullFlight/<version> (personal
 flight tracker; +https://github.com/avanha/FullFlight)`. A build from a git checkout names its release (the tag, such as
 `v0.6.0`, or a pseudo-version after it); a build with no git information says `dev`. The weather imagery (RainViewer, NASA GIBS)
@@ -728,7 +733,7 @@ nothing in how messages are handled depends on it.
 ### How a message was received
 
 The **ⓘ** in the top right corner of a message in the list opens a side panel (beside the notes panel; one at a time) with how the
-message reached us. **Reception**: when it arrived (and its report time, when that differs), the link (VHF, satellite, HF), the frequency in MHz and
+message reached us. **Reception**: when it arrived (and its report time, when that differs), each time written to the second (`2026-12-18 20:46:44Z`) and copied as written by a double click, the link (VHF, satellite, HF), the frequency in MHz and
 how many times it was heard. Reception, Station and Message are shaded blocks with a blue bar at their edge; the decoded and raw text, which have no fields, are plain. **Station**: its name (a link that opens that station on the Stations page, in a new tab, selected and brought into view), its location with country and nearest airport, its receiver
 software and its timeliness, whether it delivers late (all from airframes.io's list, the one the Stations page shows, asked for at most
 every five minutes).
@@ -771,13 +776,14 @@ the aircraft its messages came from in the last 5, 10, 15 or 30 minutes (15 to b
 is, and every one listed at the left. It is laid out as the map page is: the **airframes** in a column on the left, and under them the
 **messages** of the one chosen (each folds away from its heading), the map beside them. It is off until the config names the station:
 
-    station:
-      ident: OV-KEIK-VDL     # its name on airframes.io; or id: 237407385 (its number), which skips one lookup
-      minutes: 15            # the window the page opens with
-      refresh: 30s           # least time between fetches while the page is open (at least 15s)
+    airframes:
+      station:
+        ident: OV-KEIK-VDL   # its name on airframes.io; or id: 237407385 (its number), which skips one lookup
+        minutes: 15          # the window the page opens with
+        refresh: 30s         # least time between fetches while the page is open (at least 15s)
 
 Any other station can be looked at the same way: `/heard.html?station=NAME` (the name as the Stations page has it, which the **live** link
-there uses), so that a refresh or a copied link keeps it. It needs no `station:` in the config. The other station is read only while
+there uses), so that a refresh or a copied link keeps it. It needs no station in the config. The other station is read only while
 someone has the page open (the page asks every thirty seconds, and not from a tab nobody is looking at): airframes.io is asked for its
 newest messages as it is for yours but no oftener than once a minute (yours is at `refresh`), and the aircraft's positions from the ADS-B sources. At most four other stations are held at once; one
 is let go after fifteen minutes with no page open on it, and a fifth is refused until then. The page says "the station" for these, and keeps its
@@ -822,14 +828,20 @@ Not drawn here, as it needs a flight to be worked out: the projection ahead and 
 
 **The flight, as reported and as flown.** A row shows the flight as the messages call it and, in brackets, the callsign ADS-B gives when that is not the same (`NW0912 (DAL912)`: Delta's ACARS still writes Northwest's `NW` for some flights). The flight division treats `NW` as Delta's, so NW0912 and DAL912 are one flight.
 
-**Like the other pages.** The page is made of what the others use: the "← Map" link in its corner (every page has it; the map page's menu lists the pages), the aircraft rows with the **notes** button (the notes panel of the map page and the Airframes page, closed by Esc as the message panel is), the type with its star where you entered it by hand, the registration, flight and address that copy with a double click (and a copy button for the registration, in the row only), and the ⚠ where the address cannot be the registration's; the Watch button of the Airframes page; the folding sections and the message list of the map page; and the map, with the same tiles, zoom and hovers. Change any of them in one place and it changes in all (see `AGENTS.md`).
+**Like the other pages.** The page is made of what the others use: the "← Map" link in its corner (every page has it; the map page's menu lists the pages), the aircraft rows with the **notes** button (the notes panel of the map page and the Airframes page, closed by Esc as the message panel is), the type with its star where you entered it by hand, the registration, flight and address that copy with a double click (and a copy button for the registration, in the row only), and the ⚠ where the address cannot be the registration's; the Watch button of the Airframes page; the folding sections and the message list of the map page (a row is built by one function, `messageRow` in `msgmap.js`, so the time, the kind, the route chip, the warnings and what a click opens are the same: the chips for a message of another flight or one made of blocks show only where the history can say so); and the map, with the same tiles, zoom and hovers. Change any of them in one place and it changes in all (see `AGENTS.md`).
 
 **The messages of one aircraft.** Click it on the map or in the list (click it again to let go of it; choosing one on the map scrolls its entry into view in the list): the messages it sent are listed under the
-airframes, newest first (time, label, our summary; click one for the raw text and its position, and a message with one is marked and ringed on the map). **ⓘ** on a message
+airframes, newest first (time, kind, our summary, as on the map page; click one for the raw text and its position, and a message with one is marked and ringed on the map). **ⓘ** on a message
 opens the panel the map page has (the same code), on the right, with how it was received, with a button to copy the decoded and the raw text: the station and where it is, the link, frequency, signal level and
 the message and block numbers, the decoded and raw text. It follows the message you choose until it is closed (Esc or ✕). Above the messages are
 **Watch** (to follow the aircraft on the map page) and **Every station's** messages (last 24h), which asks airframes.io for what every station heard from it, up to a page of them (one request).
 
+A message that carries a route (a flight plan, a clearance, a request for winds, a route sent to the aircraft, a predicted route) is marked **route** here too, and
+selecting it draws the route as the map page does, with what a position report predicts (the line through the fixes still ahead, each ringed). These messages are
+not stored, so the route comes resolved in the message (`plan`, the same points `/api/plan/{hex}` gives for a stored one), made by the same code; of two places
+that share the name of the route's first fix, the one nearest where the aircraft was (the message's own position, else the nearest message's that has one) is
+taken. The other checks are the plan's (a leg over 3,000 nm or a detour of over 300 nm out and back puts a point out), not ones that use the aircraft's track, and
+the page does not note a fix as wrong the way a stored plan can.
 API: `GET /api/heard?minutes=N`, `GET /api/heard/{hex}/messages[?all=1]`.
 
 ## Backfilling a track from adsb.lol's archive
@@ -948,9 +960,9 @@ when they are asked for, so they use the new list straight away.
 The **Airports** tab searches the embedded airport list (large and medium airports and anything with an IATA code) by code, name
 or city: an exact code first, then codes that start with what you typed, then names and cities (50 at most). With nothing typed it
 lists the airports your watches use, saying why: a watch's destination, either end of the route its aircraft reported, or a
-landing we inferred. Click one (or press Enter for the first) to centre the map on it with its name, position and field
-elevation, and a dashed circle of 15 nm, the distance within which a low, slow aircraft that goes silent is taken to have landed
-there. `GET /api/airports?q=` serves the same.
+landing we inferred. Click one (or press Enter for the first) to centre the map on it, marked as the airports a D-ATIS request names are: a purple ring with
+a white middle, and a label with its name, position and field elevation held up and to the right of it, joined by a line, with the label's corner (not its middle)
+at that place so a label this big does not cover the airport. Drag the label to put it elsewhere, double-click to bring it back. `GET /api/airports?q=` serves the same.
 
 ## Predictions
 
@@ -1307,12 +1319,12 @@ plan with no callsign, is matched on time alone.
 Some messages hold a route, apart from a position: a flight plan, an oceanic or pre-departure clearance, an FMS report with its plan, a
 **request for winds** (`REQPWI/WQ410.390:KYLLE.KAMPR…`, which names the fixes the flight computer is flying, and so shows the route ahead where
 no flight plan was heard; when only its last block was heard, as with a long route into Denver, it reads "Wind request (last part only)" and draws the fixes that block names, leaving out the first name, which the block may have cut), a **route sent to the aircraft** (`- #MDPOS/RFAVBET.LEPKI.N37000E160000…KYLLE…SIGNE`: the fixes its flight computer is to fly, in
-blocks that each repeat the header, one of which can end inside a name; kind `route_uplink`, "Route sent to the aircraft: 35 points AVBET → SIGNE"), an ADS-C report that lists the waypoints it will reach, or a report that names the fixes ahead. Each is marked
+blocks that each repeat the header, one of which can end inside a name; kind `route_uplink`, "Route sent to the aircraft: 35 points AVBET → SIGNE"), the **predicted route** a Southwest 737 MAX sends (`IDL0,R,1673,N38007W105467.0,R,1820,N35286W108524,3600,050959.0,…:1100/PR1298,…`: the points still to fly as coordinates, each with an altitude in tens of feet, so 3600 is FL360 and the last, at the destination, is its elevation, and the time of day it expects to reach it; kind `route_profile`, "Predicted route ahead: 20 points, to 33.435N 112.012W"; the first point has no altitude or time, being the one just passed; a block heard without the first one is not read, and a message cut short gives the whole points it has; the `L`/`R` and number before some points, the character after each time and the numbers after the `:` are not read), an ADS-C report that lists the waypoints it will reach, or a report that names the fixes ahead. Each is marked
 **route** in the message list. Selecting one draws its route on the map (in the highlight, with the names on hover), whether or not the message
 has a position of its own; a message with none shows the grey ghost plane where the flight path puts it, as for any message without a position,
 and the route beside it. Selecting another message takes the route away, so nothing is left on the map. The route of a request for winds is
-blue and dotted (so is a route sent to the aircraft); neither is ever taken for the flight's filed plan. Points the route names that are not fixes (a runway, a derived point such as
-`D173E`) are listed as not placed. `GET /api/plan/{hex}` serves these too (kind `winds` or `route`, with `ids`, every message that sent it), and
+blue and dotted (so are a route sent to the aircraft and a predicted route, whose points are named by their time and altitude); none is ever taken for the flight's filed plan. Points the route names that are not fixes (a runway, a derived point such as
+`D173E`) are listed as not placed. `GET /api/plan/{hex}` serves these too (kind `winds`, `route` or `profile`, with `ids`, every message that sent it), and
 `/api/messages` marks the messages with `route_info`.
 
 ### How the fuel figures were checked

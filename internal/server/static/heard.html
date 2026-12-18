@@ -111,7 +111,6 @@ function ensureMap() {
 
 // The flight as the messages call it, and as ADS-B does when that is not the same (NW0912 · DAL912).
 const flightText = a => [a.flight, a.callsign && a.callsign !== a.flight ? (a.flight ? `(${a.callsign})` : a.callsign) : ''].filter(Boolean).join(' ');
-const posLine = p => `${latlonText(p.lat, p.lon)}${p.alt_ft != null ? ', ' + num(p.alt_ft) + ' ft' : ''}`;
 // What the hover on an aircraft says: who it is, where, how fast, how we know, and what it last said.
 function aircraftTip(a) {
   const p = a.pos;
@@ -204,6 +203,8 @@ function drawRing() {
   if (!m) { atisFitFor = null; return; }
   if (m.lat != null) L.circleMarker([m.lat, m.lon], {radius: 13, color: '#0a58ca', weight: 3, fillColor: '#ffd43b', fillOpacity: .35, interactive: false}).addTo(ring);
   if (!m.suspect) for (const wp of m.waypoints || []) waypointMarker(m, wp, [wp.lat, wp.lon]).addTo(wptGroup);
+  drawPrediction(m, ring);                  // and where it says it is heading
+  drawMessageRoute(m.plan, m, ring);        // and the route it carries
   if (m.airports && m.airports.length) {
     const where = [];
     for (const ap of m.airports) {
@@ -281,40 +282,15 @@ function drawHead() {
 
 // ---- one aircraft's messages --------------------------------------------------------------------
 function msgRow(m) {
-  const d = el('div', 'msg' + (m.lat != null ? ' hasloc' : '') + (m.id === selMsg ? ' sel' : ''));
-  d.append(el('time', '', fmtDay(m.t, true)), el('span', 'kind', m.label || m.kind || '?'));
-  const ec = engineChip(m, msg => { selMsg = msg.id; drawMsgs(); drawRing(); msgPanel.open(msg); });
-  if (ec) d.append(ec);
-  d.append(document.createTextNode(m.summary || m.kind || ''));
-  const pc = partChip(m);
-  if (pc) d.append(pc);
-  for (const [flag, why] of [['?', m.suspect && 'position suspect: ' + m.suspect]]) {
-    if (!why) continue;
-    const w = el('span', 'warn', flag); w.title = why; d.append(w);
-  }
-  const info = el('button', 'mpbtn', 'ⓘ');   // in the top right corner of the row, whatever the text does
-  info.type = 'button'; info.title = 'How this message was received';
-  info.onclick = e => { e.stopPropagation(); selMsg = m.id; drawMsgs(); drawRing(); msgPanel.open(m); };
-  d.append(info);
-  const engBox = hasEngineData(m.engine) ? engineView(m.engine) : null;
-  if (engBox) { engBox.hidden = !expanded.has(m.id); d.append(engBox); }
-  const pre = el('pre');
-  pre.hidden = !expanded.has(m.id);
-  pre.textContent = [m.detail && m.detail !== m.summary ? m.detail : '', m.suspect ? 'position suspect: ' + m.suspect : '',
-    m.lat != null ? `position ${posLine({lat: m.lat, lon: m.lon, alt_ft: m.alt_ft})}` : '',
-    `label ${m.label}${m.dir ? ', ' + m.dir : ''}${m.station ? ', ' + m.station : ''}`,
-    m.assembled && m.parts && m.parts.length ? `put together here from the ${m.parts.length} parts it arrived in: ${m.parts.map(x => partLabel(x)).join(', ')}`
-      : m.parts && m.parts.length ? `also received as ${m.parts.length} shorter ${m.parts.length === 1 ? 'copy or block' : 'copies or blocks'}: ${m.parts.map(x => partLabel(x)).join(', ')}` : '',
-    'raw: ' + m.raw].filter(Boolean).join('\n\n');
-  d.append(pre);
-  d.onclick = () => {
-    if (expanded.has(m.id)) expanded.delete(m.id); else expanded.add(m.id);
-    selMsg = m.id;
-    drawMsgs(); drawRing();
-    if (m.lat != null && map && !map.getBounds().pad(-0.1).contains([m.lat, m.lon])) map.panTo([m.lat, m.lon]);
-    if (msgPanel.isOpen()) msgPanel.open(m);   // the panel follows the message chosen
-  };
-  return d;
+  return messageRow(m, {
+    selected: m.id === selMsg, expanded,
+    onInfo: m => { selMsg = m.id; drawMsgs(); drawRing(); msgPanel.open(m); },
+    onSelect: m => {
+      selMsg = m.id;
+      drawMsgs(); drawRing();
+      if (m.lat != null && map && !map.getBounds().pad(-0.1).contains([m.lat, m.lon])) map.panTo([m.lat, m.lon]);
+      if (msgPanel.isOpen()) msgPanel.open(m);   // the panel follows the message chosen
+    }});
 }
 
 function drawMsgs() {
