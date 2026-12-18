@@ -134,7 +134,7 @@ highlightGroup = null;
 
 (async () => {
   // run the page script; capture the two layer groups (track layer first, highlight second)
-  vm.runInContext(src + '\n;globalThis.__t = {slideDragTo, slideRelease, slideGrab: g => { slideGrip = g; }, recPicked, slideSnap, slideDist, SNAP_IN: SNAP_IN, SNAP_OUT: SNAP_OUT, slideKey, handleLeft, handleValue, TB_HANDLE, goCurrent, recNote, WX, wxSetMode, radarLayer, satGroup, map, cursorGroup, placeAt, clearGrey, satAtGroup, satAtUpdate, SAT, recLayer, recUpdate, recLoad, recFollow, planeIcon, paintShade, recHere, recSetShade, shadeLayer, get recShade() { return recShade; }, get recKeys() { return recKeys; }, get recAt() { return recAt; }, drawClearances, clearanceGroup, readAs, segOf, chooseFlight, syncFlightSelector, get flightChoice() { return flightChoice; }, get flightSegs() { return flightSegs; }, predGroup, projection, estimatedPaths, setTrackMode, thinPoints, bridgeGroup, walkRoute, choosePlan, drawPlan, planGroup, ghostAt, advance, drawProjection, wptGroup, projGroup, setAhead, pickMessage, get lonRef() { return lonRef; }, get selectedMsg2() { return selectedMsg; }, SOURCES, landingNote, refresh, showTrack, renderMessages, get selectedMsg(){return selectedMsg}, expanded, rows, markers, watches: () => watches};', ctx);
+  vm.runInContext(src + '\n;globalThis.__t = {slideDragTo, slideRelease, slideGrab: g => { slideGrip = g; }, recPicked, slideSnap, slideDist, SNAP_IN: SNAP_IN, SNAP_OUT: SNAP_OUT, slideKey, handleLeft, handleValue, TB_HANDLE, goCurrent, recNote, WX, wxSetMode, radarLayer, satGroup, map, cursorGroup, placeAt, clearGrey, satAtGroup, satAtUpdate, SAT, recLayer, recUpdate, recLoad, recFollow, planeIcon, paintShade, recHere, recSetShade, shadeLayer, get recShade() { return recShade; }, get recKeys() { return recKeys; }, get recAt() { return recAt; }, drawClearances, clearanceGroup, readAs, segOf, chooseFlight, syncFlightSelector, get flightChoice() { return flightChoice; }, get flightSegs() { return flightSegs; }, predGroup, projection, estimatedPaths, setTrackMode, thinPoints, bridgeGroup, walkRoute, choosePlan, drawPlan, planGroup, ghostAt, advance, drawProjection, wptGroup, projGroup, setAhead, pickMessage, get lonRef() { return lonRef; }, get selectedMsg2() { return selectedMsg; }, SOURCES, showAirport, landingNote, refresh, showTrack, renderMessages, get selectedMsg(){return selectedMsg}, expanded, rows, markers, watches: () => watches};', ctx);
   highlightGroup = groups[1];
   const t = ctx.__t;
   const grounded = t.planeIcon(90, {ageMs: 3600000, landed: true}).html;
@@ -1306,6 +1306,21 @@ highlightGroup = null;
     const none = await draw(FPTS, FMSGS, true);
     assert.strictEqual(dotsOf(none).length, 0);
 
+    // the Airports tab marks the airport it shows the way these are marked (a purple ring with a white middle, no big circle round it) and holds its
+    // details in a label away from it, with the label's corner, not its middle, at the offset: a label this big would cover the airport otherwise
+    calls.circles.length = 0; calls.markers.length = 0; calls.lines.length = 0;
+    storage.calloutPos = '{}';
+    byId['#aptq'] = Object.assign(new El('input'), {value: ''});
+    t.showAirport({icao: 'KDEN', iata: 'DEN', name: 'Denver International Airport', city: 'Denver', lat: 39.86, lon: -104.67, elev_ft: 5434, why: ['destination of UAL177']});
+    const apt = calls.circles.filter(c => c.o.color === '#7c3aed' && c.o.radius === 6 && c.o.fillColor === '#fff');
+    assert.strictEqual(apt.length, 1, 'the ring of the D-ATIS airports');
+    assert.strictEqual(calls.circles.length, 1, 'and nothing else round it');
+    const aptLabel = labelOf({markers: calls.markers});
+    assert.ok(aptLabel && /\bcorner\b/.test(aptLabel.o.icon.html.className) && /\batis\b/.test(aptLabel.o.icon.html.className), 'the label is styled as theirs, anchored by its corner');
+    const aptText = descendants(aptLabel.o.icon.html).map(n => n.textContent).join('|');
+    assert.ok(aptText.includes('KDEN / DEN') && aptText.includes('Denver International Airport') && aptText.includes('destination of UAL177'), 'with the details the tab shows: ' + aptText);
+    assert.ok(Math.abs(aptLabel.ll[0] - 39.86) > 1e-6 || Math.abs(aptLabel.ll[1] + 104.67) > 1e-6, 'and held away from the airport');
+    assert.ok(calls.lines.some(l => l.o.color === '#7c3aed'), 'joined to it by a line');
   }
 
   // ===== 8r3. blocks and copies are listed under the whole message ====================================

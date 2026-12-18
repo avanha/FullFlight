@@ -960,9 +960,9 @@ when they are asked for, so they use the new list straight away.
 The **Airports** tab searches the embedded airport list (large and medium airports and anything with an IATA code) by code, name
 or city: an exact code first, then codes that start with what you typed, then names and cities (50 at most). With nothing typed it
 lists the airports your watches use, saying why: a watch's destination, either end of the route its aircraft reported, or a
-landing we inferred. Click one (or press Enter for the first) to centre the map on it with its name, position and field
-elevation, and a dashed circle of 15 nm, the distance within which a low, slow aircraft that goes silent is taken to have landed
-there. `GET /api/airports?q=` serves the same.
+landing we inferred. Click one (or press Enter for the first) to centre the map on it, marked as the airports a D-ATIS request names are: a purple ring with
+a white middle, and a label with its name, position and field elevation held up and to the right of it, joined by a line, with the label's corner (not its middle)
+at that place so a label this big does not cover the airport. Drag the label to put it elsewhere, double-click to bring it back. `GET /api/airports?q=` serves the same.
 
 ## Predictions
 

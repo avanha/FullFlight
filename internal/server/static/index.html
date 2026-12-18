@@ -64,6 +64,7 @@
   .callout:active { cursor: grabbing; }
   .callout.box { background: #fff; color: #111; border: 1px solid #888; border-radius: 4px; padding: 3px 6px; font: 12px system-ui, sans-serif; width: max-content; max-width: 260px; white-space: normal; overflow-wrap: break-word; }
   .callout.atis { border-color: #7c3aed; }
+  .callout.corner { transform: translate(0, -100%); }   /* a label too big to centre on its offset: its lower left corner is what sits there, so it stays clear of the point */
   .fflag.latest { background: #c00; }
   #tabs { display: flex; gap: 2px; margin: 0 0 10px; border-bottom: 1px solid #ccc; }
   #tabs button { border: none; background: none; padding: 5px 12px; cursor: pointer; font: inherit; color: #555; border-bottom: 2px solid transparent; margin-bottom: -1px; }
@@ -1875,7 +1876,7 @@ function saveCallouts() {
 map.on('zoomend', () => callouts.forEach(c => c.place()));
 
 function callout(group, at, key, el, opts = {}) {
-  el.className = (el.className + ' callout').trim();
+  el.className = (el.className + ' callout' + (opts.corner ? ' corner' : '')).trim();
   const line = L.polyline([at, at], {color: opts.color || '#1d3557', weight: 1.5, opacity: .8, interactive: false}).addTo(group);
   const mk = L.marker(at, {icon: L.divIcon({className: opts.className || 'callout-wrap', iconSize: [0, 0], html: el}), draggable: true, keyboard: false,
                            zIndexOffset: opts.z || 400});
@@ -1943,6 +1944,14 @@ function drawAtisMarks(pts, msgs) {
 
 // The airports the selected D-ATIS message names: a ring on each, with a label held away from it. The map zooms out to
 // take them in when they are out of view, once for each message picked (not again at every refresh).
+// An airport on the map, as the D-ATIS airports have always been: a purple ring with a white middle, and a label held away from it (see callout) with a
+// line back to it. `hover` is what the ring shows; `label` the box (its content is the caller's); returns the label's marker. A big label sits with its
+// corner at the offset, not its middle, so that it does not cover the airport.
+function markAirport(group, at, hover, label, key, big) {
+  L.circleMarker(at, {radius: 6, color: '#7c3aed', weight: 2, fillColor: '#fff', fillOpacity: 1}).addTo(group).bindTooltip(hover);
+  label.className = 'box atis';
+  return callout(group, at, key, label, {color: '#7c3aed', z: 300, corner: big});
+}
 let atisFitFor = null;
 function drawAtisAirports(m, group) {
   const spot = atisSpot(m, lastTrack.pts, lastTrack.msgs);
@@ -1951,11 +1960,9 @@ function drawAtisAirports(m, group) {
     const at = ll(a.lat, a.lon);
     where.push(at);
     const lines = [`${atisWhat(m)}: ${a.code}`, a.name, a.type ? `${a.type} ${m.kind === 'weather_report' ? 'information' : 'request'}` : '', fmt(m.t)];
-    L.circleMarker(at, {radius: 6, color: '#7c3aed', weight: 2, fillColor: '#fff', fillOpacity: 1}).addTo(group).bindTooltip(tip(...lines));
     const el = document.createElement('div');
-    el.className = 'box atis';
     el.textContent = `${a.wx ? atisWhat(m) : 'ATIS'} ${a.code}${a.type ? ' ' + a.type.slice(0, 3) : ''}`;
-    callout(group, at, 'atis:' + a.code, el, {color: '#7c3aed', z: 300}).bindTooltip(tip(...lines));
+    markAirport(group, at, tip(...lines), el, 'atis:' + a.code).bindTooltip(tip(...lines));
   }
   if (spot) where.push(ll(spot.lat, spot.lon));
   if (atisFitFor !== m.id) {
@@ -2515,10 +2522,9 @@ async function drawAllFixes() {
 
 // ---- airport search -------------------------------------------------------------------------
 // Airports by code, name or city (the server ranks them); with nothing typed, the ones your watches use.
-// The one chosen is drawn with the 15 nm circle inside which a low, slow, silent aircraft is taken to have landed.
+// The one chosen is marked as the D-ATIS airports are, with a label of its details held away from it.
 const airportGroup = L.layerGroup().addTo(map);
 let airportData = null, airportChosen = null, airportTimer = null, airportSeq = 0;
-const LANDING_RADIUS_NM = 15;
 // Routes and aircraft popups give the four-letter ICAO code alone; the airport list, its search and the airport's own popup
 // give both codes, which is where a reader learns what a route's code stands for.
 const airportCodes = a => a.icao + (a.iata ? ' / ' + a.iata : '');
@@ -2543,12 +2549,7 @@ function showAirport(a) {
   airportChosen = a.icao;
   airportGroup.clearLayers();
   const at = ll2(a);
-  L.circle(at, {radius: LANDING_RADIUS_NM * 1852, color: '#1d4ed8', weight: 1, dashArray: '4 6', fillOpacity: .04, interactive: false}).addTo(airportGroup);
-  L.circleMarker(at, {radius: 7, color: '#fff', weight: 2, fillColor: '#1d4ed8', fillOpacity: 1}).addTo(airportGroup)
-    .bindTooltip(airportTip(a), {direction: 'right', offset: [10, 0]});
-  const el = airportTip(a);
-  el.className = 'box';
-  callout(airportGroup, at, 'apt:' + a.icao, el, {color: '#1d4ed8'});
+  markAirport(airportGroup, at, airportTip(a), airportTip(a), 'apt:' + a.icao, true);   // the ring as the D-ATIS airports have, and its label, which has the airport's details
   map.setView(at, Math.max(map.getZoom ? map.getZoom() : 0, 10));
   renderAirports();
 }
