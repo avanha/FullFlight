@@ -55,7 +55,7 @@ button.typebtn:hover, td.type:hover button.typebtn { opacity: 1; }
 .acc:not(.open) .accbody, .acc:not(.open) .acccontrols { display: none; }
 
 /* The message details panel (see mountMessagePanel in msgmap.js) */
-#msgpanel { position: fixed; top: 0; right: 0; bottom: 0; width: 360px; max-width: 100vw; z-index: 2000; display: flex; flex-direction: column; background: #fff;
+#msgpanel { position: fixed; top: 0; right: 0; bottom: 0; width: 400px; max-width: 100vw; z-index: 2000; display: flex; flex-direction: column; background: #fff;
             border-left: 1px solid #aaa; box-shadow: -2px 0 8px rgba(0,0,0,.25); font: 14px system-ui, sans-serif; }
 #msgpanel[hidden] { display: none; }
 #msgpanel .nphead { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; border-bottom: 1px solid #ddd; background: #f4f6fa; }
@@ -90,3 +90,73 @@ button.typebtn:hover, td.type:hover button.typebtn { opacity: 1; }
   #msgs .msg { overflow-wrap: anywhere; }
   #msgs .msg.sel { background: #fff3bf; }
   #msgs .msg.hasloc { border-left: 3px solid #d60; }
+  .partchip { font-size: 10px; color: #555; background: #eceff3; border-radius: 8px; padding: 0 5px; margin-left: 4px; white-space: nowrap; }
+  .partchip.assembled { color: #0a58ca; background: #e7f1ff; }
+  /* Airbus ACMS engine telemetry: chip on the message row, and the structured panel/card shared by Map and Heard */
+  #msgs .engchip { background: #e6f4ea; color: #146c43; border: 1px solid #b7dfc4; border-radius: 3px; padding: 0 4px; margin-right: 4px; font-size: 10px; font-weight: 600; cursor: pointer; }
+  #msgs .engchip:hover { background: #d1ebd8; }
+  .engbox { margin-top: 6px; padding: 6px 8px; background: #f4f7f5; border-left: 3px solid #198754; border-radius: 0 3px 3px 0; font-size: 11px; color: #222; }
+  #mpbody .engbox { margin-top: 0; font-size: 12px; }
+  .engenv { display: flex; flex-wrap: wrap; gap: 4px 8px; margin-bottom: 5px; font-family: ui-monospace, monospace; font-size: 11px; color: #345; }
+  .engenv span { background: #fff; border: 1px solid #dce5df; border-radius: 3px; padding: 1px 5px; }
+  .engids { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px; margin-bottom: 6px; font-size: 11px; color: #456; }
+  .engids b { color: #222; font-family: ui-monospace, monospace; }
+  .engwrap { overflow-x: auto; }
+  .engtbl { width: 100%; border-collapse: collapse; font-size: 11px; background: #fff; border: 1px solid #dce5df; }
+  .engtbl th, .engtbl td { padding: 4px 5px; border-bottom: 1px solid #e9efeb; text-align: left; vertical-align: top; }
+  .engtbl th { background: #eef4f0; color: #456; font-weight: 600; font-size: 10px; text-transform: uppercase; letter-spacing: .03em; }
+  .engtbl tr:last-child td { border-bottom: none; }
+  .engph { font-weight: 600; color: #222; }
+  .engtm { font-family: ui-monospace, monospace; color: #567; font-size: 10px; display: block; }
+  .engsub { color: #678; font-size: 10px; display: block; margin-top: 1px; }
+  .engval { font-family: ui-monospace, monospace; font-variant-numeric: tabular-nums; display: block; white-space: nowrap; }
+  .engval.dim { color: #567; }
+  .engnote { margin-top: 4px; font-size: 10px; color: #789; font-style: italic; }
+
+/* Airbus ECAM Engine/Warning Display (E/WD) inside the right message details panel */
+.ecam { background: #0a0e14; color: #e6edf3; border: 1px solid #2b3442; border-radius: 6px; padding: 10px 10px 8px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-variant-numeric: tabular-nums;
+        box-shadow: inset 0 0 18px rgba(0, 0, 0, .65); }
+.ecam-top { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; padding-bottom: 6px;
+            border-bottom: 1px solid #222a36; margin-bottom: 7px; font-size: 11px; }
+.ecam-title { color: #e6edf3; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.ecam-time { color: #28d7f5; font-size: 11px; margin-left: 6px; font-weight: 600; }
+.ecam-cond { display: flex; flex-wrap: wrap; gap: 5px 10px; justify-content: flex-end; font-size: 11px; }
+.ecam-kv { white-space: nowrap; }
+.ecam-kv .ek { color: #9aa7b8; margin-right: 3px; }
+.ecam-kv .ev { color: #2ee86c; font-weight: 600; }
+.ecam-kv .eu { color: #28d7f5; margin-left: 2px; font-size: 10px; }
+.ecam-tabs { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
+.ecam-tab { flex: 1 1 auto; min-width: 58px; padding: 3px 5px; border: 1px solid #2a3444; border-radius: 3px;
+            background: #121822; color: #9aa7b8; font: 10px ui-monospace, monospace; cursor: pointer; text-align: center;
+            text-transform: uppercase; letter-spacing: .03em; }
+.ecam-tab:hover { border-color: #465872; color: #e6edf3; }
+.ecam-tab.active, .ecam-tab[aria-selected="true"] { background: #162a20; border-color: #2ee86c; color: #2ee86c; font-weight: 700; }
+.ecam-tab .et { display: block; font-size: 9px; color: #6e7d91; margin-top: 1px; }
+.ecam-tab.active .et, .ecam-tab[aria-selected="true"] .et { color: #28d7f5; }
+.ecam-grid { display: grid; grid-template-columns: 1fr 48px 1fr; align-items: center; gap: 4px 2px; }
+.ecam-colhd { text-align: center; font-size: 10px; color: #9aa7b8; letter-spacing: .08em; padding-bottom: 2px; }
+.ecam-lbl { text-align: center; line-height: 1.15; }
+.ecam-lbl .en { display: block; color: #e6edf3; font-size: 12px; font-weight: 700; letter-spacing: .04em; }
+.ecam-lbl .eu { display: block; color: #28d7f5; font-size: 10px; }
+.ecam-dial { position: relative; width: 112px; margin: 0 auto; }
+.ecam-dial svg { display: block; width: 112px; height: auto; }
+.ecam-box { position: absolute; right: 2px; bottom: 5px; min-width: 48px; padding: 1px 4px; text-align: right;
+            background: #0a0e14; border: 1px solid #9aa7b8; border-radius: 2px; font-size: 14px; font-weight: 700;
+            line-height: 1.15; color: #2ee86c; }
+.ecam-box.egt { bottom: 3px; min-width: 42px; font-size: 13px; }
+.ecam-box .dec { font-size: 11px; }
+.ecam-box.amber, .ecam-dig.amber { color: #f5a623; border-color: #f5a623; }
+.ecam-box.red, .ecam-dig.red { color: #ff3b30; border-color: #ff3b30; }
+.ecam-box.miss, .ecam-dig.miss { color: #f5a623; border-color: #4a3a1e; }
+.ecam-digrow { text-align: center; padding: 3px 6px; }
+.ecam-dig { display: inline-block; font-size: 15px; font-weight: 700; color: #2ee86c; letter-spacing: .02em; }
+.ecam-dig .dec { font-size: 11px; }
+.ecam-bar { height: 3px; background: #1b222d; border-radius: 2px; overflow: hidden; margin: 3px auto 0; max-width: 92px; }
+.ecam-bar i { display: block; height: 100%; background: #2ee86c; }
+.ecam-foot { margin-top: 8px; padding-top: 6px; border-top: 1px solid #222a36; display: flex; flex-direction: column; gap: 4px; font-size: 10px; color: #9aa7b8; }
+.ecam-ids { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px; }
+.ecam-ids b { color: #e6edf3; }
+.ecam-ids .cyc { color: #28d7f5; font-weight: 700; }
+.ecam-meta { display: flex; flex-wrap: wrap; gap: 4px 10px; }
+.ecam-memo { color: #f5a623; font-size: 10px; letter-spacing: .02em; }

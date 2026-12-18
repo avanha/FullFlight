@@ -2317,5 +2317,70 @@ highlightGroup = null;
   // 11. the airlines' own position reports (*POS, POSRPT, POSA1) are one legend row, one layer and one colour
   assert.ok(t.SOURCES.pos_report === t.SOURCES.posrpt && t.SOURCES.posrpt === t.SOURCES.posa1, 'the three share one source');
   assert.strictEqual(t.SOURCES.pos_report.name, 'Operator position');
+
+  // 12. Airbus ACMS engine telemetry: chip on the message row, expandable side-by-side table, and section in the details panel
+  {
+    const engMsg = {
+      id: -7101, t: '2026-12-14T19:02:39Z', kind: 'ops_report', label: 'H1', rx_count: 1, station: 'KBFI-1',
+      assembled: true, parts: [{id: 7101, t: '2026-12-14T19:02:39Z', label: 'H1', msg_num: 'D26N'}, {id: 7102, t: '2026-12-14T19:02:41Z', label: 'H1', msg_num: 'D27B'}],
+      summary: 'A321 report 026 (Multi-Phase Engine, 5 phases) KSLC\u2192KDEN at 17:58Z on 14 DEC',
+      detail: 'Multi-Phase Engine', raw: 'A321,036757,1,2,TB000000/REP026,...',
+      engine: {
+        aircraft: 'A321', report: 'REP026', report_name: 'Multi-Phase Engine', part: 1, total_parts: 2, truncated: true,
+        env: {tat_c: 5.0, alt_ft: 3858, dmu_sw: 'W22T2A'},
+        engines: [{engine: 1, serial: '802445', hours: 2017, cycles: 974}, {engine: 2, serial: '802460', hours: 2017, cycles: 974}],
+        phases: [
+          {group: 'G/H', label: 'Takeoff', time_utc: '18:56:08Z', alt_ft: 3897, mach: 0.261, tat_c: 3.8, cycles: 974,
+            eng1: {n1_pct: 82.28, n2_pct: 89.21, egt_c: 822, oil_press: 109},
+            eng2: {n1_pct: 82.27, n2_pct: 89.18, egt_c: 779, oil_press: 119}},
+          {group: 'I/J', label: 'Climb', time_utc: '19:02:07Z', cycles: 975,
+            eng1: {n1_pct: 88.18, n2_pct: 90.84}, eng2: {n1_pct: 88.14, n2_pct: 90.84}},
+        ],
+      },
+    };
+    t.renderMessages([engMsg]);
+    const row = t.rows.get(-7101);
+    const walk = n => [n, ...(n.children || []).flatMap(walk)];
+    const flat = walk(row);
+    const chip = flat.find(n => n.className === 'engchip');
+    assert.ok(chip && chip.textContent === 'engine \u00b7 2', 'engine chip shows phase count');
+    const pchip = flat.find(n => (n.className || '').includes('partchip'));
+    assert.ok(pchip && pchip.textContent === '2 parts' && pchip.title.includes('D26N'), 'assembled engine message shows parts chip');
+    const engBox = flat.find(n => n.className === 'engbox');
+    assert.ok(engBox && engBox.hidden === true, 'engine table hidden until row expanded');
+    row.onclick();
+    assert.strictEqual(engBox.hidden, false, 'clicking the row reveals the engine telemetry table');
+    const boxText = walk(engBox).map(n => n.textContent || '').join('|');
+    for (const want of ['Alt 3,858 ft', 'TAT +5.0\u00b0C', 'W22T2A', '#802445', 'Takeoff', '18:56:08Z', 'N1 82.3% \u00b7 N2 89.2%', 'EGT 822\u00b0C', 'EGT 779\u00b0C', '975 cyc', 'Part 1 of 2']) {
+      assert.ok(boxText.includes(want), `engine box missing ${want}: ${boxText}`);
+    }
+    chip.onclick({stopPropagation() {}}); await settle();
+    assert.strictEqual(document.querySelector('#msgpanel').hidden, false, 'clicking the engine chip opens the details panel');
+    const mpNodes = () => walk(document.querySelector('#mpbody'));
+    const mpText = () => mpNodes().map(n => n.textContent || '').join('|');
+    assert.ok(mpText().includes('Engine display \u00b7 Multi-Phase Engine') && mpText().includes('822') && mpText().includes('779'), 'details panel renders ECAM cockpit display at Takeoff by default: ' + mpText());
+    assert.ok(mpText().includes('Parts|assembled from 2 parts (D26N 19:02:39Z, D27B 19:02:41Z)'), 'details panel lists the parts it was assembled from: ' + mpText());
+    const svgs = mpNodes().filter(n => n.className === 'ecam-svg');
+    assert.strictEqual(svgs.length, 4, 'two N1 dials and two EGT dials');
+    assert.ok(svgs.every(s => s.innerHTML.includes('<svg') && s.innerHTML.includes('<path')), 'each dial renders SVG arc geometry');
+    // Switching phase tab to Climb updates the ECAM gauges live
+    const tabs = mpNodes().filter(n => n.tag === 'button' && (n.className || '').split(' ').includes('ecam-tab'));
+    assert.strictEqual(tabs.length, 2, 'multi-phase report renders phase tabs');
+    assert.ok(tabs[0].className.includes('active'), 'Takeoff tab active initially');
+    tabs[1].onclick();
+    assert.ok(mpText().includes('88') && mpText().includes('.2') && mpText().includes('XX') && mpText().includes('975C'), 'switching to Climb tab updates N1, missing EGT (XX) and cycles: ' + mpText());
+    // A truncated ACMS report with only /CE conditions and no engine parameters shows no ECAM section or chip
+    const envOnly = {
+      id: 7102, t: '2026-12-16T13:32:23Z', kind: 'ops_report', label: 'H1', rx_count: 1, station: 'KBFI-1',
+      summary: 'A321 report 003 KIAH\u2192KLAS at 13:21Z on 16 DEC', detail: 'Conditions: Alt 18,031 ft', raw: 'A321,030703,...',
+      engine: {aircraft: 'A321', report: 'REP003', report_name: 'Engine Climb', truncated: true, env: {tat_c: 6.0, alt_ft: 18031, cas_kt: 285, mach: 0.597}},
+    };
+    t.renderMessages([envOnly]);
+    const envRow = walk(t.rows.get(7102));
+    assert.ok(!envRow.some(n => n.className === 'engchip' || n.className === 'engbox'), 'no engine chip or table when there is no engine data');
+    envRow.find(n => n.className === 'mpbtn').onclick({stopPropagation() {}}); await settle();
+    assert.ok(!mpNodes().some(n => n.className === 'ecam') && !mpText().includes('Engine display'), 'no ECAM section in details panel when there is no engine data');
+    document.querySelector('#mpclose').onclick();
+  }
   console.log('UI behaviour checks passed');
 })().catch(e => { console.error('FAILED:', e.message); if (process.env.UITEST_STACK) console.error(e.stack.split('\n').slice(1, 4).join('\n')); process.exit(1); });

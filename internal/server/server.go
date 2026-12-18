@@ -12,7 +12,6 @@ import (
 	"io/fs"
 	"net/http"
 	"regexp"
-	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -21,6 +20,7 @@ import (
 	"github.com/avanha/fullflight/internal/aerodatabox"
 	"github.com/avanha/fullflight/internal/airlines"
 	"github.com/avanha/fullflight/internal/airports"
+	"github.com/avanha/fullflight/internal/decoder"
 	"github.com/avanha/fullflight/internal/flights"
 	"github.com/avanha/fullflight/internal/history"
 	"github.com/avanha/fullflight/internal/landing"
@@ -973,17 +973,20 @@ type messageJSON struct {
 	Parts          []partJSON     `json:"parts,omitempty"`     // the parts and shorter copies of this message that arrived as rows of their own
 	Assembled      bool           `json:"assembled,omitempty"` // put together here from the blocks it arrived in: no row of its own
 
-	Wx        *wxJSON        `json:"wx,omitempty"`
-	GS        *float64       `json:"gs,omitempty"`  // knots, as the report gave it
-	Trk       *float64       `json:"trk,omitempty"` // true track, degrees
-	Waypoints []waypointJSON `json:"waypoints,omitempty"`
+	Wx        *wxJSON                   `json:"wx,omitempty"`
+	GS        *float64                  `json:"gs,omitempty"`  // knots, as the report gave it
+	Trk       *float64                  `json:"trk,omitempty"` // true track, degrees
+	Waypoints []waypointJSON            `json:"waypoints,omitempty"`
+	Engine    *decoder.ACMSEngineReport `json:"engine,omitempty"` // Airbus ACMS engine telemetry, if decoded
 }
 
 // partJSON is a block or shorter copy folded under the whole message.
 type partJSON struct {
-	ID    int64     `json:"id"`
-	T     time.Time `json:"t"`
-	Label string    `json:"label"`
+	ID      int64     `json:"id"`
+	T       time.Time `json:"t"`
+	Label   string    `json:"label"`
+	MsgNum  string    `json:"msg_num,omitempty"`
+	Station string    `json:"station,omitempty"`
 }
 
 // atisAirport is where a D-ATIS message, or a METAR or TAF request, points on the map.
@@ -1040,6 +1043,28 @@ type waypointJSON struct {
 	AltFt  *float64   `json:"alt_ft,omitempty"`
 }
 
+// engineOf extracts Airbus ACMS engine telemetry from a message's stored decoded JSON,
+// falling back to parsing the raw text (e.g. for Heard messages or assembled parts whose
+// decoded JSON is not stored).
+func engineOf(m store.Message) *decoder.ACMSEngineReport {
+	if m.Decoded != "" && strings.Contains(m.Decoded, `"acms_engine"`) {
+		var dec struct {
+			Fields struct {
+				Engine *decoder.ACMSEngineReport `json:"acms_engine"`
+			} `json:"fields"`
+		}
+		if json.Unmarshal([]byte(m.Decoded), &dec) == nil && dec.Fields.Engine != nil {
+			return dec.Fields.Engine
+		}
+	}
+	if m.Label == "H1" || m.Kind == "ops_report" {
+		if eng, ok := decoder.ParseACMSEngine(m.Text); ok {
+			return eng
+		}
+	}
+	return nil
+}
+
 // messageBase is a stored message as the pages take it: what it says, how it was received, where it was, the weather it gave, the airports it
 // names and the fixes it passed. The map page's list adds what only a whole aircraft's history can say (the flight it belongs to, its parts);
 // the Heard page uses this as it is.
@@ -1058,6 +1083,7 @@ func (s *Server) messageBase(m store.Message, res *waypoints.Resolver) messageJS
 		j.Wx = &wxJSON{DirDeg: m.WxDir, Kt: m.WxKt, TempC: m.WxTemp}
 	}
 	j.GS, j.Trk = m.GS, m.Trk
+	j.Engine = engineOf(m)
 	for _, w := range res.Resolve(m) {
 		wj := waypointJSON{Name: w.Name, Role: w.Role, Lat: w.Lat, Lon: w.Lon, Exact: w.Exact, Source: w.Source, How: w.How, AltFt: w.AltFt}
 		if !w.T.IsZero() {
@@ -1087,12 +1113,7 @@ func (s *Server) messages(w http.ResponseWriter, r *http.Request) {
 	res := &waypoints.Resolver{Store: s.Store, Nav: s.nav()}
 	out := make([]messageJSON, 0, len(ms))
 	var segs []flights.Segment // worked out when a message needs them
-	assembled := assembleBlocks(ms)
-	if len(assembled) > 0 {
-		ms = append(ms, assembled...)
-		sort.SliceStable(ms, func(i, j int) bool { return ms[i].T.Before(ms[j].T) })
-	}
-	partOf, parts := foldParts(ms)
+	ms, partOf, parts := assembleAndFold(ms)
 	byID := make(map[int64]store.Message, len(ms))
 	for _, m := range ms {
 		byID[m.ID] = m
@@ -1120,7 +1141,8 @@ func (s *Server) messages(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		for _, id := range parts[m.ID] {
-			j.Parts = append(j.Parts, partJSON{ID: id, T: byID[id].T, Label: byID[id].Label})
+			p := byID[id]
+			j.Parts = append(j.Parts, partJSON{ID: id, T: p.T, Label: p.Label, MsgNum: p.MsgNum, Station: p.Station})
 		}
 		out = append(out, j)
 	}

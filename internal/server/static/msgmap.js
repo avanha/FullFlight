@@ -119,6 +119,349 @@ function waypointMarker(m, wp, at) {
     .bindTooltip(tip(`${wp.name} \u2014 ${(ROLE_TEXT[wp.role] || (() => wp.role))(wp)}`, wp.exact ? wp.how : '\u26a0 ' + wp.how, `${m.kind} report of ${fmtAgo(m.pos_t || m.t)}`));
 }
 
+// ---- multi-part messages --------------------------------------------------------------------------------
+// Shared by Map, Heard and the details panel: a chip on the message row and a short summary of the blocks/parts.
+function partLabel(p) {
+  return [p.msg_num || '', fmtTime(p.t)].filter(Boolean).join(' ');
+}
+function partChip(m) {
+  if (!m || !m.parts || !m.parts.length) return null;
+  const n = m.parts.length;
+  const c = el('span', 'partchip' + (m.assembled ? ' assembled' : ''), m.assembled ? `${n} parts` : `+${n} part${n === 1 ? '' : 's'}`);
+  c.title = (m.assembled ? `put together here from ${n} parts: ` : 'also received as ') +
+    m.parts.map(x => `${x.msg_num ? x.msg_num + ' ' : ''}${fmtTime(x.t)} (label ${x.label}${x.station ? ', ' + x.station : ''})`).join(', ');
+  return c;
+}
+function partsSummary(m) {
+  if (!m || !m.parts || !m.parts.length) return '';
+  const ps = m.parts, n = ps.length;
+  const list = n <= 4 ? ps.map(partLabel).join(', ') : `${partLabel(ps[0])} \u2026 ${partLabel(ps[n - 1])}`;
+  return m.assembled ? `assembled from ${n} parts (${list})` : `${n} folded ${n === 1 ? 'part' : 'parts'} (${list})`;
+}
+
+// ---- Airbus ACMS engine telemetry ------------------------------------------------------------------------
+// Shared by the Map and Heard pages: a chip on the message row and a structured summary + phase table
+// (Eng 1 vs Eng 2 side by side). Everything comes off the radio, so every string is placed as text, never HTML.
+function hasEngineData(eng) {
+  const any = e => Boolean(e && (e.n1_pct != null || e.n2_pct != null || e.egt_c != null || e.fuel_flow != null || e.oil_press != null));
+  return Boolean(eng && eng.phases && eng.phases.some(p => any(p.eng1) || any(p.eng2)));
+}
+
+function engineChip(m, onOpen) {
+  if (!m || !hasEngineData(m.engine)) return null;
+  const e = m.engine;
+  const c = el('span', 'engchip', e.phases && e.phases.length > 1 ? `engine · ${e.phases.length}` : 'engine');
+  c.title = `${e.report_name || e.report || 'Airbus ACMS engine telemetry'}: click to inspect`;
+  if (onOpen) c.onclick = ev => { ev.stopPropagation(); onOpen(m); };
+  return c;
+}
+
+function fmtSigned(v, dec) {
+  const n = Number(v);
+  return (n >= 0 ? '+' : '') + n.toFixed(dec);
+}
+
+function engineCell(ed) {
+  const td = el('td');
+  if (!ed) { td.append(el('span', 'engval dim', '—')); return td; }
+  const r1 = [ed.n1_pct != null ? `N1 ${ed.n1_pct.toFixed(1)}%` : '', ed.n2_pct != null ? `N2 ${ed.n2_pct.toFixed(1)}%` : ''].filter(Boolean).join(' · ');
+  const r2 = [ed.egt_c != null ? `EGT ${ed.egt_c}°C` : '', ed.fuel_flow != null ? `FF ${num(ed.fuel_flow)}` : '', ed.oil_press != null ? `Oil ${ed.oil_press} psi` : ''].filter(Boolean).join(' · ');
+  if (r1) td.append(el('span', 'engval', r1));
+  if (r2) td.append(el('span', 'engval dim', r2));
+  if (!r1 && !r2) td.append(el('span', 'engval dim', '—'));
+  return td;
+}
+
+function engineView(eng) {
+  const box = el('div', 'engbox');
+  if (eng.env) {
+    const e = eng.env;
+    const pills = [
+      e.alt_ft != null ? `Alt ${e.alt_ft < 0 ? '-' + num(-e.alt_ft) : num(e.alt_ft)} ft` : '',
+      e.cas_kt != null ? `CAS ${e.cas_kt} kt` : '',
+      e.mach != null ? `M${e.mach.toFixed(3)}` : '',
+      e.tat_c != null ? `TAT ${fmtSigned(e.tat_c, 1)}°C` : '',
+      e.gw_raw != null ? `GW ${num(e.gw_raw)}` : '',
+      e.cg_pct != null ? `CG ${e.cg_pct.toFixed(1)}%` : '',
+      e.dmu_sw || '',
+    ].filter(Boolean);
+    if (pills.length) {
+      const strip = el('div', 'engenv');
+      strip.append(...pills.map(p => el('span', '', p)));
+      box.append(strip);
+    }
+  }
+  if (eng.engines && eng.engines.length) {
+    const ids = el('div', 'engids');
+    for (const x of eng.engines) {
+      const item = el('div');
+      item.append(el('b', '', `Eng ${x.engine}`), el('span', '',
+        [x.serial ? ` #${x.serial}` : '', x.hours != null ? ` · ${num(x.hours)} h` : '', x.cycles != null ? ` · ${num(x.cycles)} cyc` : ''].join('')
+      ));
+      ids.append(item);
+    }
+    box.append(ids);
+  }
+  if (eng.phases && eng.phases.length) {
+    const wrap = el('div', 'engwrap'), tbl = el('table', 'engtbl'), thead = el('thead'), hr = el('tr'), tbody = el('tbody');
+    hr.append(el('th', '', 'Phase'), el('th', '', 'Eng 1'), el('th', '', 'Eng 2'));
+    thead.append(hr);
+    let prevCyc = null;
+    for (const ph of eng.phases) {
+      const tr = el('tr'), ptd = el('td');
+      ptd.append(el('span', 'engph', ph.label || ph.group));
+      if (ph.time_utc) ptd.append(el('span', 'engtm', ph.time_utc));
+      const sub = [
+        ph.alt_ft != null ? `${ph.alt_ft < 0 ? '-' + num(-ph.alt_ft) : num(ph.alt_ft)} ft` : '',
+        ph.mach != null ? `M${ph.mach.toFixed(3)}` : '',
+        ph.tat_c != null ? `${fmtSigned(ph.tat_c, 1)}°C` : '',
+        ph.cycles != null && prevCyc != null && ph.cycles !== prevCyc ? `${num(ph.cycles)} cyc` : '',
+      ].filter(Boolean).join(' · ');
+      if (ph.cycles != null) prevCyc = ph.cycles;
+      if (sub) ptd.append(el('span', 'engsub', sub));
+      tr.append(ptd, engineCell(ph.eng1), engineCell(ph.eng2));
+      tbody.append(tr);
+    }
+    tbl.append(thead, tbody);
+    wrap.append(tbl);
+    box.append(wrap);
+  }
+  if (eng.truncated) {
+    const msg = eng.total_parts > 1 && eng.part < eng.total_parts
+      ? `Part ${eng.part} of ${eng.total_parts} — remaining blocks not in this message.`
+      : 'Truncated message — trailing blocks not received.';
+    box.append(el('div', 'engnote', msg));
+  }
+  return box;
+}
+
+// ---- Airbus ECAM Engine/Warning Display (E/WD) for the right message details panel ------------------------
+// SVG geometry uses only numeric values (never raw radio strings); every label and readout is built with el().
+function ecamPt(cx, cy, r, deg) {
+  const rad = (deg - 90) * Math.PI / 180;
+  return [cx + r * Math.cos(rad), cy + r * Math.sin(rad)];
+}
+function ecamArcPath(cx, cy, r, a0, a1) {
+  const [x0, y0] = ecamPt(cx, cy, r, a0), [x1, y1] = ecamPt(cx, cy, r, a1);
+  const large = Math.abs(a1 - a0) > 180 ? 1 : 0;
+  return `M${x0.toFixed(1)},${y0.toFixed(1)} A${r},${r} 0 ${large} 1 ${x1.toFixed(1)},${y1.toFixed(1)}`;
+}
+function ecamDialSvg({val, min, max, startDeg, sweepDeg, h, cx, cy, r, ticks, labels, warnFrom, redFrom, cmdVal, maxVal}) {
+  const ang = v => startDeg + (Math.max(min, Math.min(max, Number(v))) - min) / (max - min) * sweepDeg;
+  const endDeg = startDeg + sweepDeg;
+  const hasVal = val != null && Number.isFinite(Number(val));
+  const vNum = hasVal ? Number(val) : 0;
+  const needleColor = !hasVal ? '#556' : redFrom != null && vNum >= redFrom ? '#ff3b30' : warnFrom != null && vNum >= warnFrom ? '#f5a623' : '#2ee86c';
+  let g = `<path d="${ecamArcPath(cx, cy, r, startDeg, endDeg)}" fill="none" stroke="${hasVal ? '#d8e0ea' : '#4a5565'}" stroke-width="1.8" stroke-linecap="round"/>`;
+  if (redFrom != null && redFrom < max) {
+    g += `<path d="${ecamArcPath(cx, cy, r, ang(redFrom), endDeg)}" fill="none" stroke="#ff3b30" stroke-width="3.2" stroke-linecap="butt"/>`;
+  }
+  if (warnFrom != null) {
+    const a = ang(warnFrom), [x0, y0] = ecamPt(cx, cy, r - 4, a), [x1, y1] = ecamPt(cx, cy, r + 3, a);
+    g += `<line x1="${x0.toFixed(1)}" y1="${y0.toFixed(1)}" x2="${x1.toFixed(1)}" y2="${y1.toFixed(1)}" stroke="#f5a623" stroke-width="1.8"/>`;
+  }
+  for (const tk of ticks || []) {
+    const a = ang(tk), [x0, y0] = ecamPt(cx, cy, r - 4.5, a), [x1, y1] = ecamPt(cx, cy, r, a);
+    g += `<line x1="${x0.toFixed(1)}" y1="${y0.toFixed(1)}" x2="${x1.toFixed(1)}" y2="${y1.toFixed(1)}" stroke="#c9d4e0" stroke-width="1.2"/>`;
+    if (labels && labels[tk] != null) {
+      const [lx, ly] = ecamPt(cx, cy, r - 11.5, a);
+      g += `<text x="${lx.toFixed(1)}" y="${(ly + 3).toFixed(1)}" fill="#c9d4e0" font-size="8.5" text-anchor="middle" font-family="ui-monospace,monospace">${Number(labels[tk])}</text>`;
+    }
+  }
+  if (maxVal != null && Number.isFinite(Number(maxVal))) {
+    const a = ang(maxVal), [x0, y0] = ecamPt(cx, cy, r + 0.5, a), [x1, y1] = ecamPt(cx, cy, r + 5.5, a);
+    g += `<line x1="${x0.toFixed(1)}" y1="${y0.toFixed(1)}" x2="${x1.toFixed(1)}" y2="${y1.toFixed(1)}" stroke="#f5a623" stroke-width="2"/>`;
+  }
+  if (cmdVal != null && Number.isFinite(Number(cmdVal))) {
+    const [bx, by] = ecamPt(cx, cy, r + 3.5, ang(cmdVal));
+    g += `<circle cx="${bx.toFixed(1)}" cy="${by.toFixed(1)}" r="2.4" fill="none" stroke="#28d7f5" stroke-width="1.5"/>`;
+  }
+  if (hasVal) {
+    const a = ang(vNum), [nx0, ny0] = ecamPt(cx, cy, 5, a), [nx1, ny1] = ecamPt(cx, cy, r - 1.5, a);
+    g += `<line x1="${nx0.toFixed(1)}" y1="${ny0.toFixed(1)}" x2="${nx1.toFixed(1)}" y2="${ny1.toFixed(1)}" stroke="${needleColor}" stroke-width="2.4" stroke-linecap="round"/>`;
+    g += `<circle cx="${cx}" cy="${cy}" r="3" fill="#0a0e14" stroke="${needleColor}" stroke-width="1.5"/>`;
+  }
+  return `<svg viewBox="0 0 112 ${h}" width="112" height="${h}" aria-hidden="true">${g}</svg>`;
+}
+
+function ecamSplitNum(v, dec) {
+  const s = Number(v).toFixed(dec);
+  const dot = s.indexOf('.');
+  if (dot < 0) return [el('span', '', s)];
+  return [el('span', '', s.slice(0, dot)), el('span', 'dec', s.slice(dot))];
+}
+
+function ecamKv(k, v, u) {
+  const s = el('span', 'ecam-kv');
+  if (k) s.append(el('span', 'ek', k));
+  s.append(el('span', 'ev', v));
+  if (u) s.append(el('span', 'eu', u));
+  return s;
+}
+
+function ecamLabel(name, unit) {
+  const d = el('div', 'ecam-lbl');
+  d.append(el('span', 'en', name));
+  if (unit) d.append(el('span', 'eu', unit));
+  return d;
+}
+
+function ecamDialCell(spec, val, dec, boxCls, warnFrom, redFrom) {
+  const wrap = el('div', 'ecam-dial');
+  const svgWrap = el('div', 'ecam-svg');
+  svgWrap.innerHTML = ecamDialSvg({...spec, val, warnFrom, redFrom});
+  const cls = val == null ? 'miss' : redFrom != null && val >= redFrom ? 'red' : warnFrom != null && val >= warnFrom ? 'amber' : '';
+  const box = el('div', `ecam-box${boxCls ? ' ' + boxCls : ''}${cls ? ' ' + cls : ''}`);
+  if (val == null) box.textContent = 'XX';
+  else box.append(...(dec > 0 ? ecamSplitNum(val, dec) : [el('span', '', String(Math.round(val)))]));
+  wrap.append(svgWrap, box);
+  return wrap;
+}
+
+function ecamDigCell(val, {dec = 0, barMax = 0, warnBelow = null, running = false} = {}) {
+  const cell = el('div', 'ecam-digrow');
+  const cls = val == null ? 'miss' : (warnBelow != null && running && val < warnBelow) ? 'amber' : '';
+  const d = el('span', `ecam-dig${cls ? ' ' + cls : ''}`);
+  if (val == null) d.textContent = '---';
+  else if (dec > 0) d.append(...ecamSplitNum(val, dec));
+  else d.textContent = num(val);
+  cell.append(d);
+  if (barMax > 0) {
+    const bar = el('div', 'ecam-bar'), fill = el('i');
+    const pct = val == null ? 0 : Math.max(0, Math.min(100, Number(val) / barMax * 100));
+    fill.style.width = pct.toFixed(1) + '%';
+    bar.append(fill);
+    cell.append(bar);
+  }
+  return cell;
+}
+
+function ecamDefaultPhase(phases) {
+  if (!phases || !phases.length) return -1;
+  // Prefer Takeoff, else the highest-N1 phase with EGT, else the last phase.
+  const to = phases.findIndex(p => /takeoff/i.test(p.label || ''));
+  if (to >= 0) return to;
+  let best = phases.length - 1, bestN1 = -1;
+  phases.forEach((p, i) => {
+    const n1 = Math.max(p.eng1 && p.eng1.n1_pct != null ? p.eng1.n1_pct : -1, p.eng2 && p.eng2.n1_pct != null ? p.eng2.n1_pct : -1);
+    const hasEgt = (p.eng1 && p.eng1.egt_c != null) || (p.eng2 && p.eng2.egt_c != null);
+    if (hasEgt && n1 > bestN1) { bestN1 = n1; best = i; }
+  });
+  return best;
+}
+
+function ecamView(eng) {
+  const root = el('div', 'ecam');
+  const phases = eng.phases || [];
+  let active = ecamDefaultPhase(phases);
+  const anyFF = phases.some(p => (p.eng1 && p.eng1.fuel_flow != null) || (p.eng2 && p.eng2.fuel_flow != null));
+  const anyOil = phases.some(p => (p.eng1 && p.eng1.oil_press != null) || (p.eng2 && p.eng2.oil_press != null));
+  const baseCyc = eng.engines && eng.engines[0] ? eng.engines[0].cycles : null;
+
+  const top = el('div', 'ecam-top');
+  const tabs = phases.length > 1 ? el('div', 'ecam-tabs') : null;
+  if (tabs && tabs.setAttribute) tabs.setAttribute('role', 'tablist');
+  const grid = el('div', 'ecam-grid');
+  const foot = el('div', 'ecam-foot');
+
+  const N1_SPEC = {min: 0, max: 100, startDeg: -135, sweepDeg: 215, h: 92, cx: 56, cy: 50, r: 38, ticks: [0, 20, 40, 60, 80, 100], labels: {20: 2, 40: 4, 60: 6, 80: 8, 100: 10}};
+  const EGT_SPEC = {min: 0, max: 1000, startDeg: -115, sweepDeg: 200, h: 78, cx: 56, cy: 48, r: 36, ticks: [0, 400, 600, 800, 960, 1000]};
+
+  function render() {
+    const ph = active >= 0 ? phases[active] : null;
+    const e1 = ph ? ph.eng1 : null, e2 = ph ? ph.eng2 : null;
+    const env = eng.env || {};
+    const alt = ph && ph.alt_ft != null ? ph.alt_ft : env.alt_ft;
+    const tat = ph && ph.tat_c != null ? ph.tat_c : env.tat_c;
+    const mach = ph && ph.mach != null ? ph.mach : env.mach;
+    const cas = env.cas_kt;
+    const timeStr = (ph && ph.time_utc) || eng.time_utc || '';
+
+    const left = el('div');
+    left.append(el('span', 'ecam-title', `${eng.aircraft || 'A320'} · ${eng.report_name || eng.report || 'ENGINE'}`));
+    if (timeStr) left.append(el('span', 'ecam-time', timeStr));
+    const cond = el('div', 'ecam-cond');
+    if (alt != null) cond.append(ecamKv('ALT', alt < 0 ? '-' + num(-alt) : num(alt), 'FT'));
+    if (cas != null) cond.append(ecamKv('CAS', String(cas), 'KT'));
+    if (mach != null) cond.append(ecamKv('M', mach.toFixed(3).replace(/^0/, ''), ''));
+    if (tat != null) cond.append(ecamKv('TAT', fmtSigned(tat, 1), '°C'));
+    top.replaceChildren(left, cond);
+
+    if (tabs) {
+      tabs.replaceChildren(...phases.map((p, i) => {
+        const b = el('button', 'ecam-tab' + (i === active ? ' active' : ''));
+        b.type = 'button';
+        if (b.setAttribute) {
+          b.setAttribute('role', 'tab');
+          b.setAttribute('aria-selected', String(i === active));
+        }
+        b.append(el('span', '', p.label || p.group));
+        if (p.time_utc) b.append(el('span', 'et', p.time_utc.slice(0, 5) + 'Z'));
+        b.onclick = () => { active = i; render(); };
+        return b;
+      }));
+    }
+
+    const cells = [
+      el('div', 'ecam-colhd', 'ENG 1'), el('div', 'ecam-colhd', ''), el('div', 'ecam-colhd', 'ENG 2'),
+      ecamDialCell({...N1_SPEC, cmdVal: e1 && e1.n1_cmd_pct, maxVal: e1 && e1.n1_max_pct}, e1 && e1.n1_pct, 1, '', 95, 100),
+      ecamLabel('N1', '%'),
+      ecamDialCell({...N1_SPEC, cmdVal: e2 && e2.n1_cmd_pct, maxVal: e2 && e2.n1_max_pct}, e2 && e2.n1_pct, 1, '', 95, 100),
+      ecamDialCell(EGT_SPEC, e1 && e1.egt_c, 0, 'egt', 900, 960),
+      ecamLabel('EGT', '°C'),
+      ecamDialCell(EGT_SPEC, e2 && e2.egt_c, 0, 'egt', 900, 960),
+      ecamDigCell(e1 && e1.n2_pct, {dec: 1, barMax: 100}),
+      ecamLabel('N2', '%'),
+      ecamDigCell(e2 && e2.n2_pct, {dec: 1, barMax: 100}),
+    ];
+    if (anyFF) {
+      cells.push(ecamDigCell(e1 && e1.fuel_flow), ecamLabel('FF', 'PPH'), ecamDigCell(e2 && e2.fuel_flow));
+    }
+    if (anyOil) {
+      cells.push(
+        ecamDigCell(e1 && e1.oil_press, {warnBelow: 15, running: Boolean(e1 && e1.n2_pct != null && e1.n2_pct > 50)}),
+        ecamLabel('OIL', 'PSI'),
+        ecamDigCell(e2 && e2.oil_press, {warnBelow: 15, running: Boolean(e2 && e2.n2_pct != null && e2.n2_pct > 50)}),
+      );
+    }
+    grid.replaceChildren(...cells);
+
+    const fNodes = [];
+    if (eng.engines && eng.engines.length) {
+      const ids = el('div', 'ecam-ids');
+      for (const x of eng.engines) {
+        const hrs = ph && ph.hours != null ? ph.hours : x.hours;
+        const cyc = ph && ph.cycles != null ? ph.cycles : x.cycles;
+        const cycChanged = baseCyc != null && cyc != null && cyc !== baseCyc;
+        const row = el('div');
+        row.append(el('b', '', `ENG ${x.engine}`), el('span', '', [x.serial ? ` #${x.serial}` : '', hrs != null ? ` · ${num(hrs)}H` : ''].join('')));
+        if (cyc != null) row.append(el('span', cycChanged ? 'cyc' : '', ` · ${num(cyc)}C`));
+        ids.append(row);
+      }
+      fNodes.push(ids);
+    }
+    const meta = el('div', 'ecam-meta');
+    if (env.gw_raw != null) meta.append(ecamKv('GW', num(env.gw_raw), ''));
+    if (env.cg_pct != null) meta.append(ecamKv('CG', env.cg_pct.toFixed(1), '%'));
+    if (env.dmu_sw) meta.append(ecamKv('DMU', env.dmu_sw, ''));
+    if (meta.children.length) fNodes.push(meta);
+    if (eng.truncated) {
+      const memo = eng.total_parts > 1 && eng.part < eng.total_parts
+        ? `PART ${eng.part}/${eng.total_parts} — REMAINING BLOCKS NOT IN THIS MESSAGE`
+        : !phases.length
+          ? 'TRUNCATED — ENGINE PARAMETER BLOCKS NOT RECEIVED'
+          : 'TRUNCATED — TRAILING BLOCKS NOT RECEIVED';
+      fNodes.push(el('div', 'ecam-memo', memo));
+    }
+    foot.replaceChildren(...fNodes);
+    foot.hidden = !fNodes.length;
+  }
+
+  render();
+  root.append(top, ...(tabs ? [tabs] : []), grid, foot);
+  return root;
+}
+
 // ---- the message details panel ---------------------------------------------------------------------------
 // An icon on a message opens a side panel with how it reached us: the station (and where it is, from airframes.io's list, the same one the Stations
 // page uses), the link, the frequency and the message and block numbers, then what we made of it and the raw text, each with a button to copy it.
@@ -174,6 +517,7 @@ function mountMessagePanel() {
       ['Frequency', m.freq != null ? `${m.freq.toFixed(3)} MHz` : ''],
       ['Signal', m.level != null ? `${m.level} dB` : ''],
       ['Heard', m.rx_count > 1 ? `${m.rx_count} times (stored once)` : m.rx_count === 1 ? 'once' : ''],
+      ['Parts', partsSummary(m)],
     ].filter(Boolean);
     const stationRows = [
       ['Name', m.station ? {text: m.station, href: '/stations.html#' + encodeURIComponent(m.station)} : 'not recorded'],
@@ -211,10 +555,11 @@ function mountMessagePanel() {
     rawBox.className = 'mpplain';
     raw.textContent = m.raw;
     rawBox.append(raw);
+    const engNodes = hasEngineData(m.engine) ? [el('h4', '', `Engine display${m.engine.report_name ? ' \u00b7 ' + m.engine.report_name : ''}`), ecamView(m.engine)] : [];
     const note = document.createElement('div');
     note.className = 'mpnote';
     note.textContent = 'Station details are airframes.io\'s; the Stations page has them for every station.';
-    $('#mpbody').replaceChildren(...mpSection('Reception', reception), ...mpSection('Station', stationRows), ...mpSection('Message', ident), decHead, decBox, rawHead, rawBox, note);
+    $('#mpbody').replaceChildren(...engNodes, ...mpSection('Reception', reception), ...mpSection('Station', stationRows), ...mpSection('Message', ident), decHead, decBox, rawHead, rawBox, note);
   }
   const close = () => { current = null; $('#msgpanel').hidden = true; };
   $('#mpclose').onclick = close;

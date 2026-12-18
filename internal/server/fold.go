@@ -18,7 +18,23 @@ const (
 
 var squash = strings.NewReplacer(" ", "", "\r", "", "\n", "", "\t", "")
 
-// foldParts finds the messages whose text is wholly inside a longer copy of the same message number, received within a
+// msgSeq returns the ACARS message sequence of num. VDL2 downlinks send a 4-character message number
+// whose 4th letter increments per block (D16A, D16B, ..., D16J); stripping that trailing block letter
+// groups all blocks of the same transmission together. 3-character numbers (D94) stay unchanged.
+func msgSeq(num string) string {
+	if len(num) == 4 && num[1] >= '0' && num[1] <= '9' && num[2] >= '0' && num[2] <= '9' && num[3] >= 'A' && num[3] <= 'Z' {
+		return num[:3]
+	}
+	return num
+}
+
+// foldText normalizes message text for containment checks: whitespace and repeated #DFB sublabel
+// markers (which some VDL2 stations keep on each block while others strip) are ignored.
+func foldText(s string) string {
+	return squash.Replace(strings.ReplaceAll(s, "#DFB", ""))
+}
+
+// foldParts finds the messages whose text is wholly inside a longer copy of the same message sequence, received within a
 // few minutes of it: it returns each such message's whole copy, and each whole copy's parts, oldest first.
 func foldParts(ms []store.Message) (partOf map[int64]int64, parts map[int64][]int64) {
 	type entry struct {
@@ -30,8 +46,8 @@ func foldParts(ms []store.Message) (partOf map[int64]int64, parts map[int64][]in
 		if m.MsgNum == "" {
 			continue
 		}
-		if t := squash.Replace(m.Text); len(t) >= foldMinText {
-			groups[m.Hex+"/"+m.MsgNum] = append(groups[m.Hex+"/"+m.MsgNum], entry{m, t})
+		if t := foldText(m.Text); len(t) >= foldMinText {
+			groups[m.Hex+"/"+msgSeq(m.MsgNum)] = append(groups[m.Hex+"/"+msgSeq(m.MsgNum)], entry{m, t})
 		}
 	}
 	whole := map[int64]int64{}

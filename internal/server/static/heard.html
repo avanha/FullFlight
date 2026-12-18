@@ -282,7 +282,12 @@ function drawHead() {
 // ---- one aircraft's messages --------------------------------------------------------------------
 function msgRow(m) {
   const d = el('div', 'msg' + (m.lat != null ? ' hasloc' : '') + (m.id === selMsg ? ' sel' : ''));
-  d.append(el('time', '', fmtDay(m.t, true)), el('span', 'kind', m.label || m.kind || '?'), document.createTextNode(m.summary || m.kind || ''));
+  d.append(el('time', '', fmtDay(m.t, true)), el('span', 'kind', m.label || m.kind || '?'));
+  const ec = engineChip(m, msg => { selMsg = msg.id; drawMsgs(); drawRing(); msgPanel.open(msg); });
+  if (ec) d.append(ec);
+  d.append(document.createTextNode(m.summary || m.kind || ''));
+  const pc = partChip(m);
+  if (pc) d.append(pc);
   for (const [flag, why] of [['?', m.suspect && 'position suspect: ' + m.suspect]]) {
     if (!why) continue;
     const w = el('span', 'warn', flag); w.title = why; d.append(w);
@@ -291,11 +296,16 @@ function msgRow(m) {
   info.type = 'button'; info.title = 'How this message was received';
   info.onclick = e => { e.stopPropagation(); selMsg = m.id; drawMsgs(); drawRing(); msgPanel.open(m); };
   d.append(info);
+  const engBox = hasEngineData(m.engine) ? engineView(m.engine) : null;
+  if (engBox) { engBox.hidden = !expanded.has(m.id); d.append(engBox); }
   const pre = el('pre');
   pre.hidden = !expanded.has(m.id);
   pre.textContent = [m.detail && m.detail !== m.summary ? m.detail : '', m.suspect ? 'position suspect: ' + m.suspect : '',
     m.lat != null ? `position ${posLine({lat: m.lat, lon: m.lon, alt_ft: m.alt_ft})}` : '',
-    `label ${m.label}${m.dir ? ', ' + m.dir : ''}${m.station ? ', ' + m.station : ''}`, 'raw: ' + m.raw].filter(Boolean).join('\n\n');
+    `label ${m.label}${m.dir ? ', ' + m.dir : ''}${m.station ? ', ' + m.station : ''}`,
+    m.assembled && m.parts && m.parts.length ? `put together here from the ${m.parts.length} parts it arrived in: ${m.parts.map(x => partLabel(x)).join(', ')}`
+      : m.parts && m.parts.length ? `also received as ${m.parts.length} shorter ${m.parts.length === 1 ? 'copy or block' : 'copies or blocks'}: ${m.parts.map(x => partLabel(x)).join(', ')}` : '',
+    'raw: ' + m.raw].filter(Boolean).join('\n\n');
   d.append(pre);
   d.onclick = () => {
     if (expanded.has(m.id)) expanded.delete(m.id); else expanded.add(m.id);
@@ -328,8 +338,9 @@ function drawMsgs() {
   if (a && a.hex_mismatch) lines.push(el('p', 'hint warn', '⚠ ' + a.hex_mismatch));
   if (!a) lines.push(el('p', 'hint', 'not heard in this window'));
   ctl.replaceChildren(...lines);
-  $('#msgcount').textContent = msgs.length ? `(${msgs.length})` : '';
-  const list = [...msgs].sort((x, y) => new Date(y.t) - new Date(x.t));
+  const whole = msgs.filter(m => !m.part_of);
+  $('#msgcount').textContent = whole.length ? `(${whole.length})` : '';
+  const list = [...whole].sort((x, y) => new Date(y.t) - new Date(x.t));
   $('#msgs').replaceChildren(...(list.length ? list.map(msgRow) : [el('div', 'empty', allMode ? 'airframes.io has nothing for this aircraft in the last day.' : 'No messages held for this aircraft in this window.')]));
 }
 

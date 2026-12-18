@@ -11,6 +11,7 @@ import (
 
 	"github.com/avanha/fullflight/internal/heard"
 	"github.com/avanha/fullflight/internal/regs"
+	"github.com/avanha/fullflight/internal/store"
 	"github.com/avanha/fullflight/internal/waypoints"
 )
 
@@ -173,7 +174,7 @@ func (s *Server) heard(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			mj := s.messageBase(m.Message, res)
-			mj.Raw, mj.Detail, mj.Waypoints, mj.Level = "", "", nil, m.Level
+			mj.Raw, mj.Detail, mj.Waypoints, mj.Engine, mj.Level = "", "", nil, nil, m.Level
 			j.Marks = append(j.Marks, mj)
 		}
 		out.Aircraft = append(out.Aircraft, j)
@@ -207,10 +208,29 @@ func (s *Server) heardMessages(w http.ResponseWriter, r *http.Request) {
 		ms = src.Heard(hex)
 	}
 	res := &waypoints.Resolver{Store: s.Store, Nav: s.nav()}
-	out := make([]messageJSON, 0, len(ms))
+	raw := make([]store.Message, 0, len(ms))
+	levelByID := make(map[int64]*float64, len(ms))
 	for _, m := range ms {
-		j := s.messageBase(m.Message, res)
-		j.Level = m.Level
+		raw = append(raw, m.Message)
+		levelByID[m.ID] = m.Level
+	}
+	joined, partOf, parts := assembleAndFold(raw)
+	byID := make(map[int64]store.Message, len(joined))
+	for _, m := range joined {
+		byID[m.ID] = m
+	}
+	out := make([]messageJSON, 0, len(joined))
+	for _, m := range joined {
+		j := s.messageBase(m, res)
+		j.Assembled, j.PartOf = m.ID < 0, partOf[m.ID]
+		j.Level = levelByID[m.ID]
+		if j.Level == nil && len(parts[m.ID]) > 0 {
+			j.Level = levelByID[parts[m.ID][0]]
+		}
+		for _, id := range parts[m.ID] {
+			p := byID[id]
+			j.Parts = append(j.Parts, partJSON{ID: id, T: p.T, Label: p.Label, MsgNum: p.MsgNum, Station: p.Station})
+		}
 		out = append(out, j)
 	}
 	writeJSON(w, 200, out)

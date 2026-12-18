@@ -32,12 +32,16 @@ var (
 func signed(s string) float64 { return atof(strings.ReplaceAll(s, " ", "")) }
 
 func parseACMS(text string) (opsParsed, bool) {
-	t := strings.TrimSpace(text)
-	h := acmsHeadRe.FindStringSubmatch(strings.ReplaceAll(t, "\r", ""))
+	t := cleanACMS(text)
+	h := acmsHeadRe.FindStringSubmatch(t)
 	if h == nil {
+		if eng, ok := ParseACMSEngine(t); ok {
+			o := OpsReport{Event: eng.Report, Info: map[string]string{"type": eng.Aircraft, "seq_id": eng.SeqID}}
+			s := fmt.Sprintf("%s report %s (part %d/%d, climb)", eng.Aircraft, strings.TrimPrefix(eng.Report, "REP"), eng.Part, eng.TotalParts)
+			return opsParsed{rep: o, engine: eng, summary: s, extra: eng.detailLines()}, true
+		}
 		return opsParsed{}, false
 	}
-	t = strings.ReplaceAll(t, "\r", "")
 	o := OpsReport{Event: "REP" + h[2], Info: map[string]string{"type": h[1]}}
 	if h[2] == "239" {
 		return parseRep239(h[1], strings.TrimPrefix(t, h[0]))
@@ -113,6 +117,24 @@ func parseACMS(text string) (opsParsed, bool) {
 		what += ": " + o.Info["title"]
 		lines = append(lines, "Raised by: "+o.Info["title"])
 	}
+	var eng *ACMSEngineReport
+	if e, ok := ParseACMSEngine(t); ok {
+		eng = e
+		if len(e.Phases) > 0 || h[2] == "004" || h[2] == "026" {
+			tag := e.ReportName
+			if len(e.Phases) > 1 {
+				if tag != "" {
+					tag += fmt.Sprintf(", %d phases", len(e.Phases))
+				} else {
+					tag = fmt.Sprintf("%d phases", len(e.Phases))
+				}
+			}
+			if tag != "" && !strings.Contains(what, ":") {
+				what += " (" + tag + ")"
+			}
+		}
+		lines = append(lines, e.detailLines()...)
+	}
 	s := what
 	if o.Callsign != "" {
 		s += " " + o.Callsign
@@ -123,7 +145,7 @@ func parseACMS(text string) (opsParsed, bool) {
 	if o.Info["time"] != "" { // these are held and delivered days late: say when it was written
 		s += fmt.Sprintf(" at %s on %s %s", o.Info["time"], o.Info["day"], o.Info["month"])
 	}
-	return opsParsed{rep: o, summary: s, extra: lines, tail: tail}, true
+	return opsParsed{rep: o, engine: eng, summary: s, extra: lines, tail: tail}, true
 }
 
 func parseRep239(family, body string) (opsParsed, bool) {

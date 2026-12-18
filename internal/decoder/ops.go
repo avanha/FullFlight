@@ -41,6 +41,7 @@ type opsParsed struct {
 	rep      OpsReport
 	pos      *Pos
 	wx       *Weather
+	engine   *ACMSEngineReport // structured Airbus ACMS engine telemetry, if decoded
 	summary  string
 	extra    []string // more lines for the message text
 	uplink   bool
@@ -692,6 +693,9 @@ func decodeOps(m Message) (Result, bool) {
 		}
 	}
 	r := Result{Kind: KindOps, Label: m.Label, Dir: m.Dir, Prefix: prefix, Body: strings.TrimSpace(body), Fields: map[string]any{"ops": p.rep}, Pos: p.pos, Wx: p.wx, Identity: parsePrefix(prefix)}
+	if p.engine != nil {
+		r.Fields["acms_engine"] = p.engine
+	}
 	if r.Dir == Unknown {
 		r.Dir = Downlink
 		if p.uplink {

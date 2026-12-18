@@ -365,6 +365,39 @@ const btn = (w, id, label) => all(q(w, id)).find(e => e.tag === 'button' && (lab
   await btn(w, '#msgcontrols', 'Watch').onclick(); await w.settle();
   assert.ok(q(w, '#err').textContent.includes('Could not watch N621DN'), q(w, '#err').textContent);
 
+  // 8. Airbus ACMS engine telemetry on the Heard page: chip, parts badge, expandable table, and details panel
+  w = newWorld(x => {
+    x.msgs['A81A4C'] = [
+      {id: 900, part_of: 901, t: '2026-12-14T18:56:40Z', label: 'H1', kind: 'ops_report', summary: 'part 1', raw: 'part1'},
+      {
+        id: 901, t: '2026-12-14T18:56:45Z', label: 'H1', kind: 'ops_report', station: 'OV-KEIK-VDL', source: 'vdl', rx_count: 1,
+        parts: [{id: 900, t: '2026-12-14T18:56:40Z', label: 'H1', msg_num: 'D52A'}],
+        summary: 'A321 report 004 (Engine Take-Off) KSLC\u2192KDEN at 18:56Z on 14 DEC', detail: 'Engine Take-Off', raw: 'A321,...',
+        engine: {
+          aircraft: 'A321', report: 'REP004', report_name: 'Engine Take-Off',
+          env: {tat_c: 2.8, alt_ft: 5163, cas_kt: 166, mach: 0.278, gw_raw: 1556, cg_pct: 18.7, dmu_sw: 'W22T2A'},
+          engines: [{engine: 1, serial: '802445', hours: 2028, cycles: 980}, {engine: 2, serial: '802460', hours: 2028, cycles: 980}],
+          phases: [{group: 'TO', label: 'Takeoff', time_utc: '18:56:45Z', eng1: {n1_pct: 84.70, n2_pct: 89.84, egt_c: 840, fuel_flow: 7547}, eng2: {n1_pct: 84.60, n2_pct: 89.81, egt_c: 836, fuel_flow: 7437}}],
+        },
+      },
+    ];
+  });
+  await w.settle();
+  rowsOf(w, '#list')[0].onclick(); await w.settle();
+  assert.strictEqual(q(w, '#msgs').children.length, 1, 'folded parts are hidden on the Heard page');
+  const erow = q(w, '#msgs').children[0];
+  const echip = all(erow).find(e => e.className === 'engchip');
+  assert.ok(echip && echip.textContent === 'engine', 'heard message shows engine chip');
+  const epchip = all(erow).find(e => (e.className || '').includes('partchip'));
+  assert.ok(epchip && epchip.textContent === '+1 part', 'heard message shows folded parts chip');
+  erow.onclick();
+  assert.ok(vis(q(w, '#msgs').children[0]).includes('Alt 5,163 ft') && vis(q(w, '#msgs').children[0]).includes('EGT 840\u00b0C'), 'expanded heard message shows engine telemetry');
+  await all(q(w, '#msgs').children[0]).find(e => e.className === 'engchip').onclick({stopPropagation() {}}); await w.settle();
+  assert.strictEqual(q(w, '#msgpanel').hidden, false);
+  const mp = text(q(w, '#mpbody'));
+  assert.ok(mp.includes('Engine display \u00b7 Engine Take-Off') && mp.includes('840') && mp.includes('7,547') && mp.includes('PPH') && mp.includes('1 folded part (D52A'), 'heard details panel shows ECAM cockpit display and parts: ' + mp);
+  assert.strictEqual(all(q(w, '#mpbody')).filter(e => e.className === 'ecam-svg').length, 4, 'heard panel renders 4 SVG dials');
+
   console.log('heard page checks passed');
 
   // another station, named in the address: every request carries it (so a refresh keeps it), the cache is its own, and there is a way back

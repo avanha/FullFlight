@@ -2698,3 +2698,30 @@ func TestTheHeardPageCanFollowAnotherStation(t *testing.T) {
 		t.Errorf("no station of your own, none asked for: %d", code)
 	}
 }
+
+func TestMessagesCarryEngineTelemetry(t *testing.T) {
+	st, err := store.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { st.Close() })
+	now := time.Date(2026, 12, 14, 19, 10, 0, 0, time.UTC)
+	st.AddMessage(store.Message{
+		ID: 501, Hex: "A8BC34", T: now.Add(-10 * time.Minute), Label: "H1", BlockID: "1", MsgNum: "D10A", Direction: "down", Kind: "ops_report",
+		Text: `A321,036756,1,1,TB000000/REP004,84,01,4/CCN676FR,DEC14,185645,KSLC,KDEN,3220/C0TWP040FT2A"'"'/C105,97551,4000,10,0010,0,0100,10,X/CE0028,05163,166,278,1556,187,W22T2A/C21020420-3-123  `,
+	})
+	srv := &Server{Store: st, Now: func() time.Time { return now }}
+	req := httptest.NewRequest("GET", "/api/messages/A8BC34?hours=24", nil)
+	rec := httptest.NewRecorder()
+	srv.Handler().ServeHTTP(rec, req)
+	if rec.Code != 200 {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
+	}
+	var got []messageJSON
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("json: %v", err)
+	}
+	if len(got) != 1 || got[0].Engine == nil || got[0].Engine.Env == nil || got[0].Engine.Env.AltFt == nil || *got[0].Engine.Env.AltFt != 5163 {
+		t.Fatalf("engine telemetry missing or wrong: %+v", got)
+	}
+}
