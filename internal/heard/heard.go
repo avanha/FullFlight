@@ -9,6 +9,7 @@ package heard
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
@@ -348,9 +349,27 @@ func (t *Tracker) decode(hex string, raw airframes.Message) (store.Message, bool
 	}
 	m, ok := t.Decode(hex, raw)
 	if ok {
-		m.Decoded = "" // the whole decode tree: large, and not shown
+		m.Decoded = routeFields(m.Kind, m.Decoded) // not the whole decode tree: large, and not shown
 	}
 	return m, ok
+}
+
+// routeFields keeps, of a message's decode, the fields of one that carries a route (a plan, a clearance, a request for winds, a route sent to the aircraft,
+// a predicted route), which are small and are what draws it; every other message keeps nothing.
+func routeFields(kind, decoded string) string {
+	switch kind {
+	case "flight_plan", "fms_position", "oceanic_clearance", "departure_clearance", "wind_forecast", "route_uplink", "route_profile":
+	default:
+		return ""
+	}
+	var d struct {
+		Fields json.RawMessage `json:"fields"`
+	}
+	if json.Unmarshal([]byte(decoded), &d) != nil || len(d.Fields) == 0 {
+		return ""
+	}
+	b, _ := json.Marshal(d)
+	return string(b)
 }
 
 // learnStation finds the station's number and where it is, once (and again a few minutes after a failure).

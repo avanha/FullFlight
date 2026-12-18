@@ -188,6 +188,59 @@ function waypointMarker(m, wp, at) {
     .bindTooltip(tip(`${wp.name} \u2014 ${(ROLE_TEXT[wp.role] || (() => wp.role))(wp)}`, wp.exact ? wp.how : '\u26a0 ' + wp.how, `${m.kind} report of ${fmtAgo(m.pos_t || m.t)}`));
 }
 
+// ---- the routes a message draws --------------------------------------------------------------------------------
+// Both maps draw what a chosen message says is ahead, the same way. The colours of the routes by kind:
+const CLEARANCE_COLOR = '#0f766e', PDC_COLOR = '#b45309', WINDS_COLOR = '#1971c2', PLAN_COLOR = '#5c6b8a';
+// What a report predicted: an ADS-C report lists the waypoints it expects to reach (with ETAs) and where the flight computer expects to be after a fixed
+// time; a CPDLC or FMS position report names the next fixes. Drawn into `group` from the report's own position (a report with none draws nothing);
+// `ll` puts a position on the map (the map page lets longitudes run past the date line).
+const etaText = (m, secs) => secs == null ? '' : `ETA ${fmtTime(new Date(m.pos_t || m.t).getTime() + secs * 1000)} (+${Math.round(secs / 60)} min)`;
+function drawPrediction(m, group, ll = (lat, lon) => [lat, lon]) {
+  if (!m || m.lat == null) return;
+  const here = ll(m.lat, m.lon);
+  const route = (m.route || []).filter(p => p.kind !== 'fixed');
+  if (route.length) {
+    const c = SOURCES.adsc.color;
+    L.polyline([here, ...route.map(p => ll(p.lat, p.lon))], {color: c, weight: 2, dashArray: '6 6', interactive: false}).addTo(group);
+    for (const p of route) {
+      L.circleMarker(ll(p.lat, p.lon), {radius: 5, color: c, weight: 2, fillColor: '#fff', fillOpacity: 1}).addTo(group).bindTooltip(tip(
+        `${p.name ? p.name + ' \u2014 ' : ''}predicted ${p.kind === 'next' ? 'next waypoint' : 'waypoint after next'}`, etaText(m, p.eta_sec),
+        p.name ? (p.name_src === 'learned' ? 'name from nav db (learned)' : 'name from nav db (2013 src)') : '(coordinates only)',
+        `predicted by the report of ${fmtAgo(m.pos_t || m.t)}`));
+    }
+  }
+  const proj = (m.route || []).find(p => p.kind === 'fixed');
+  if (proj) {
+    L.circleMarker(ll(proj.lat, proj.lon), {radius: 5, color: SOURCES.adsc.color, weight: 2, fillColor: SOURCES.adsc.color, fillOpacity: .35}).addTo(group).bindTooltip(tip(
+      `FMS forecast${proj.eta_sec != null ? ' in ' + Math.round(proj.eta_sec / 60) + ' min' : ''}`, etaText(m, proj.eta_sec),
+      `predicted by the report of ${fmtAgo(m.pos_t || m.t)}`));
+  }
+  const ahead = (m.waypoints || []).filter(w => w.role !== 'passed');
+  if (ahead.length) {
+    const c = SOURCES.cpdlc.color;
+    L.polyline([here, ...ahead.map(w => ll(w.lat, w.lon))], {color: c, weight: 2, dashArray: '6 6', interactive: false}).addTo(group);
+    for (const w of ahead) {
+      L.circleMarker(ll(w.lat, w.lon), {radius: 9, color: c, weight: 2, fillOpacity: 0}).addTo(group).bindTooltip(tip(
+        `${w.name} \u2014 ${(ROLE_TEXT[w.role] || (() => w.role))(w)}`, w.exact ? w.how : '\u26a0 ' + w.how, `${m.kind} report of ${fmtAgo(m.pos_t || m.t)}`));
+    }
+  }
+}
+
+// The route a message carries (the plan, clearance, request for winds, route sent to the aircraft or predicted route it sent, which the page gets as `p`:
+// from the plans of the aircraft on the map page, in the message itself on the Heard page), in the colour of its kind, drawn apart from the flight's own
+// plan so that it shows only while the message is selected. A message with no position still draws it.
+function drawMessageRoute(p, m, group, ll = (lat, lon) => [lat, lon]) {
+  if (!p || !p.points || p.points.length < 2) return;
+  const named = p.kind === 'winds' || p.kind === 'route' || p.kind === 'profile';   // the route a request for winds names, one sent to the aircraft, or its predicted route: never the filed plan
+  const color = p.kind === 'clearance' ? CLEARANCE_COLOR : p.kind === 'pdc' ? PDC_COLOR : named ? WINDS_COLOR : PLAN_COLOR;
+  L.polyline(p.points.map(q => ll(q.lat, q.lon)), {color, weight: 3, dashArray: named ? '3 6' : '8 6', opacity: .85, interactive: false}).addTo(group);
+  const what = named ? p.detail : p.kind === 'clearance' ? 'oceanic clearance' : p.kind === 'pdc' ? 'pre-departure clearance' : `planned route ${p.from || ''} \u2192 ${p.to || ''}`;
+  p.points.forEach((q, i) => L.circleMarker(ll(q.lat, q.lon), {radius: q.kind === 'airport' ? 5 : 3.5, color, weight: 1.5, fillColor: '#fff', fillOpacity: 1}).addTo(group)
+    .bindTooltip(tip(q.name, q.via && i < p.points.length - 1 ? `then ${q.via}` : '', what, `sent ${fmtAgo(m.t)}`,
+      q.kind === 'fix' ? 'position from nav db' : q.kind === 'learned' ? 'position from nav db (learned)' : '',
+      p.missing && p.missing.length && i === 0 ? `not placed: ${p.missing.join(', ')}` : '')));
+}
+
 // ---- the message details panel ---------------------------------------------------------------------------
 // An icon on a message opens a side panel with how it reached us: the station (and where it is, from airframes.io's list, the same one the Stations
 // page uses), the link, the frequency and the message and block numbers, then what we made of it and the raw text, each with a button to copy it.

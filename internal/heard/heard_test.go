@@ -587,3 +587,17 @@ func TestALateReportStaysOnTheTrailWhileItsMessageIsHeld(t *testing.T) {
 		t.Errorf("after its message has gone: %+v", a.Trail)
 	}
 }
+
+// What is kept of a message's decode is the fields of one that carries a route, which is what draws it; nothing for any other.
+func TestRouteFieldsAreKept(t *testing.T) {
+	big := `{"fields":{"pwi":{"what":"request"}},"tree":{"huge":true}}`
+	if got := routeFields("wind_forecast", big); got != `{"fields":{"pwi":{"what":"request"}}}` {
+		t.Errorf("a wind request: %s", got)
+	}
+	if got := routeFields("ops_report", big); got != "" {
+		t.Errorf("another kind: %s", got)
+	}
+	if got := routeFields("flight_plan", `{"tree":null}`); got != "" {
+		t.Errorf("no fields: %s", got)
+	}
+}

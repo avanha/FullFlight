@@ -278,6 +278,12 @@ const MaxLegNM = 3000
 // previous point is taken. Fixes that cannot be placed are returned in missing. lookup returns the places with
 // a name as [lat, lon] pairs; airport returns an airport's position by ICAO code.
 func Resolve(p *Plan, lookup func(name string) [][2]float64, airport func(code string) (lat, lon float64, ok bool)) (pts []Point, missing []string) {
+	return ResolveFrom(p, lookup, airport, nil)
+}
+
+// ResolveFrom is Resolve with a hint of where the aircraft is, for a route with no airport before its first fix: of the places that share that fix's name, the
+// one nearest the aircraft is taken, not the first listed. Only the choice among places is affected; a fix too far from the previous point is missing as before.
+func ResolveFrom(p *Plan, lookup func(name string) [][2]float64, airport func(code string) (lat, lon float64, ok bool), near *[2]float64) (pts []Point, missing []string) {
 	var prev *Point
 	add := func(pt Point) {
 		pts = append(pts, pt)
@@ -297,14 +303,17 @@ func Resolve(p *Plan, lookup func(name string) [][2]float64, airport func(code s
 		best, bestD := [2]float64{}, -1.0
 		for _, c := range lookup(f.Name) {
 			d := 0.0
-			if prev != nil {
+			switch {
+			case prev != nil:
 				d = distNM(prev.Lat, prev.Lon, c[0], c[1])
+			case near != nil:
+				d = distNM(near[0], near[1], c[0], c[1])
 			}
 			if bestD < 0 || d < bestD {
 				best, bestD = c, d
 			}
 		}
-		if bestD < 0 || bestD > MaxLegNM {
+		if bestD < 0 || (prev != nil && bestD > MaxLegNM) {
 			missing = append(missing, f.Name)
 			continue
 		}

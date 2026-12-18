@@ -203,6 +203,8 @@ function drawRing() {
   if (!m) { atisFitFor = null; return; }
   if (m.lat != null) L.circleMarker([m.lat, m.lon], {radius: 13, color: '#0a58ca', weight: 3, fillColor: '#ffd43b', fillOpacity: .35, interactive: false}).addTo(ring);
   if (!m.suspect) for (const wp of m.waypoints || []) waypointMarker(m, wp, [wp.lat, wp.lon]).addTo(wptGroup);
+  drawPrediction(m, ring);                  // and where it says it is heading
+  drawMessageRoute(m.plan, m, ring);        // and the route it carries
   if (m.airports && m.airports.length) {
     const where = [];
     for (const ap of m.airports) {

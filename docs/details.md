@@ -836,6 +836,12 @@ opens the panel the map page has (the same code), on the right, with how it was 
 the message and block numbers, the decoded and raw text. It follows the message you choose until it is closed (Esc or ✕). Above the messages are
 **Watch** (to follow the aircraft on the map page) and **Every station's** messages (last 24h), which asks airframes.io for what every station heard from it, up to a page of them (one request).
 
+A message that carries a route (a flight plan, a clearance, a request for winds, a route sent to the aircraft, a predicted route) is marked **route** here too, and
+selecting it draws the route as the map page does, with what a position report predicts (the line through the fixes still ahead, each ringed). These messages are
+not stored, so the route comes resolved in the message (`plan`, the same points `/api/plan/{hex}` gives for a stored one), made by the same code; of two places
+that share the name of the route's first fix, the one nearest where the aircraft was (the message's own position, else the nearest message's that has one) is
+taken. The other checks are the plan's (a leg over 3,000 nm or a detour of over 300 nm out and back puts a point out), not ones that use the aircraft's track, and
+the page does not note a fix as wrong the way a stored plan can.
 API: `GET /api/heard?minutes=N`, `GET /api/heard/{hex}/messages[?all=1]`.
 
 ## Backfilling a track from adsb.lol's archive

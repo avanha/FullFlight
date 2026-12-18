@@ -2680,6 +2680,48 @@ func TestHeardMessagesOfOneAircraft(t *testing.T) {
 	}
 }
 
+// A message the Heard page lists that carries a route comes with it resolved, as the map page's plans are, since it is not stored to be asked about: a
+// wind request that is marked (its decode is kept for that), and, of two places with a fix's name, the one nearest where the aircraft was.
+func TestHeardMessagesCarryTheirRoute(t *testing.T) {
+	st, _ := store.Open(":memory:")
+	defer st.Close()
+	clock := time.Date(2026, 12, 18, 21, 0, 0, 0, time.UTC)
+	nav := navdata.New()
+	nav.Add("KAMPR", navdata.Point{Lat: -34.0, Lon: 151.0, Kind: "fix"}) // the other side of the world: listed first
+	nav.Add("KAMPR", navdata.Point{Lat: 40.7, Lon: -109.0, Kind: "fix"})
+	nav.Add("SIGNE", navdata.Point{Lat: 39.5, Lon: -104.9, Kind: "fix"})
+	lat, lon := 40.5, -111.0
+	pwi := `{"fields":{"pwi":{"what":"request","route":["KAMPR","SIGNE"],"req_fls":[410]}}}`
+	f := &fakeHeard{msgs: []heard.Msg{
+		{Message: store.Message{ID: 1, T: clock, Label: "H1", Kind: "ops_report", Summary: "position", Text: "a", Lat: &lat, Lon: &lon}},
+		{Message: store.Message{ID: 2, T: clock, Label: "H1", Kind: "wind_forecast", Summary: "Wind request", Text: "b", Decoded: pwi}},
+		{Message: store.Message{ID: 3, T: clock, Label: "H1", Kind: "wind_forecast", Summary: "Winds", Text: "c", Decoded: `{"fields":{"pwi":{"what":"forecast"}}}`}},
+	}}
+	ts := httptest.NewServer((&Server{Store: st, Nav: nav, Now: func() time.Time { return clock }, Heard: f}).Handler())
+	defer ts.Close()
+	_, body := do(t, "GET", ts.URL+"/api/heard/A81A4C/messages", "")
+	var ms []struct {
+		ID        int64
+		RouteInfo bool `json:"route_info"`
+		Plan      *struct {
+			Kind   string
+			Points []struct {
+				Name     string
+				Lat, Lon float64
+			}
+		}
+	}
+	if err := json.Unmarshal([]byte(body), &ms); err != nil || len(ms) != 3 {
+		t.Fatalf("%v: %s", err, body)
+	}
+	if ms[0].Plan != nil || ms[2].Plan != nil || ms[2].RouteInfo {
+		t.Errorf("only the request carries a route: %+v", ms)
+	}
+	if p := ms[1].Plan; !ms[1].RouteInfo || p == nil || p.Kind != "winds" || len(p.Points) != 2 || p.Points[0].Lat != 40.7 {
+		t.Errorf("the wind request: %+v, marked %v", ms[1].Plan, ms[1].RouteInfo)
+	}
+}
+
 // ?station= names another station: it is followed through HeardOthers, your own is still answered from Heard (named or not), and a name that
 // is not one, or one too many, is refused.
 func TestTheHeardPageCanFollowAnotherStation(t *testing.T) {

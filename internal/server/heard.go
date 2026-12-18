@@ -207,11 +207,41 @@ func (s *Server) heardMessages(w http.ResponseWriter, r *http.Request) {
 		ms = src.Heard(hex)
 	}
 	res := &waypoints.Resolver{Store: s.Store, Nav: s.nav()}
+	routes := s.newRouteResolver()
 	out := make([]messageJSON, 0, len(ms))
-	for _, m := range ms {
+	for i, m := range ms {
 		j := s.messageBase(m.Message, res)
 		j.Level = m.Level
+		// A message that carries a route has it resolved here, as the map page's plans are, since these messages are not stored for the page to ask about. It
+		// is told where the aircraft was (where the message says, else the nearest message that does) to choose among places that share a fix's name.
+		if j.RouteInfo {
+			if p, _, _, _, ok := routes.planOf(m.Message, positionNear(ms, i)); ok {
+				j.Plan = &p
+			}
+		}
 		out = append(out, j)
 	}
 	writeJSON(w, 200, out)
+}
+
+// positionNear is where the aircraft was at message i of its messages (oldest first): the message's own position, else that of the nearest message
+// before it that has one, else the nearest after; nil when none of them has.
+func positionNear(ms []heard.Msg, i int) *[2]float64 {
+	at := func(m heard.Msg) *[2]float64 {
+		if m.Lat == nil || m.Lon == nil {
+			return nil
+		}
+		return &[2]float64{*m.Lat, *m.Lon}
+	}
+	for k := i; k >= 0; k-- {
+		if p := at(ms[k]); p != nil {
+			return p
+		}
+	}
+	for k := i + 1; k < len(ms); k++ {
+		if p := at(ms[k]); p != nil {
+			return p
+		}
+	}
+	return nil
 }

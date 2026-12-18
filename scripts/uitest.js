@@ -30,7 +30,7 @@ for (const page of ['index.html', 'airframes.html', 'backfill.html', 'stations.h
     assert.ok(/<script src="common\.js"><\/script>/.test(text) && text.indexOf('common.js') < text.indexOf('// ----'), `${name}: common.js before the page's script`);
     assert.ok(text.includes('<nav id="pagenav"></nav>') && text.includes(`mountNav();`), `${name}: the way back to the map`);
     if (name !== 'explain') assert.ok(ids.includes(name), `${name} is in the list of pages`);   // (the explain page is reached from a flight, not the menu)
-    for (const own of [/^const \$ = /m, /^const el = /m, /^function el\(/m, /^async function api\(/m, /^function ago\(/m, /^const fmt = /m, /^function copyText/m, /^const latlonText/m, /^function routeNames/m, /className = 'routechip'/])
+    for (const own of [/^const \$ = /m, /^const el = /m, /^function el\(/m, /^async function api\(/m, /^function ago\(/m, /^const fmt = /m, /^function copyText/m, /^const latlonText/m, /^function routeNames/m, /className = 'routechip'/, /^function drawMessageRoute/m, /^function drawPrediction\b/m])
       assert.ok(!own.test(text.slice(text.indexOf('// ----'))), `${name}: writes ${own} again: it is in common.js`);
   }
   assert.deepStrictEqual(ids, ['airframes', 'heard', 'stations', 'stats', 'backfill', 'settings'], 'the pages the menu lists');
@@ -1305,6 +1305,7 @@ highlightGroup = null;
     // no airports, no diamonds
     const none = await draw(FPTS, FMSGS, true);
     assert.strictEqual(dotsOf(none).length, 0);
+
   }
 
   // ===== 8r3. blocks and copies are listed under the whole message ====================================

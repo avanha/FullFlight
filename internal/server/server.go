@@ -977,6 +977,7 @@ type messageJSON struct {
 	GS        *float64       `json:"gs,omitempty"`  // knots, as the report gave it
 	Trk       *float64       `json:"trk,omitempty"` // true track, degrees
 	Waypoints []waypointJSON `json:"waypoints,omitempty"`
+	Plan      *planJSON      `json:"plan,omitempty"` // the route it carries, resolved, where the page cannot ask for it by aircraft (the Heard page)
 }
 
 // partJSON is a block or shorter copy folded under the whole message.
