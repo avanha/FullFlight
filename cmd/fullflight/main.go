@@ -182,6 +182,9 @@ func main() {
 	// every request to another service is counted by host, for the stats page
 	count := func(host string, status int, failed bool) { st.CountRequest(time.Now(), host, status, failed) }
 	afClient := airframes.NewClient()
+	if afClient.APIKey = strings.TrimSpace(cfg.Airframes.APIKey); afClient.APIKey != "" {
+		log.Info("airframes.io requests will carry the API key from the configuration")
+	}
 	reqcount.Wrap(afClient.HTTP, count)
 	adsbClient := adsb.NewClient(sources...)
 	reqcount.Wrap(adsbClient.HTTP, count)
@@ -209,7 +212,7 @@ func main() {
 	decodeHeard := func(hex string, raw airframes.Message) (store.Message, bool) { return datalink.Decode(st, hex, raw) }
 	// Any other station, from the Stations page's link: followed while someone looks at it, a few at a time.
 	others := &heard.Pool{New: func(ident string) *heard.Tracker {
-		return &heard.Tracker{Async: true, Source: afClient, ADSB: adsbClient, Ident: ident, Refresh: max(cfg.Station.Refresh, heard.OtherRefresh), Decode: decodeHeard}
+		return &heard.Tracker{Async: true, Source: afClient, ADSB: adsbClient, Ident: ident, Refresh: max(cfg.Airframes.Station.Refresh, heard.OtherRefresh), Decode: decodeHeard}
 	}}
 	api.HeardOthers = func(ident string) (server.HeardSource, error) {
 		t, err := others.Get(ident)
@@ -219,10 +222,10 @@ func main() {
 		return t, nil
 	}
 	if cfg.StationOn() {
-		api.Heard = &heard.Tracker{Async: true, Source: afClient, ADSB: adsbClient, Ident: cfg.Station.Ident, ID: cfg.Station.ID, Refresh: cfg.Station.Refresh, Decode: decodeHeard}
-		api.HeardIdent = cfg.Station.Ident
-		api.HeardMinutes = cfg.Station.Minutes
-		log.Info("following your own station", "ident", cfg.Station.Ident, "id", cfg.Station.ID, "window_minutes", cfg.Station.Minutes)
+		api.Heard = &heard.Tracker{Async: true, Source: afClient, ADSB: adsbClient, Ident: cfg.Airframes.Station.Ident, ID: cfg.Airframes.Station.ID, Refresh: cfg.Airframes.Station.Refresh, Decode: decodeHeard}
+		api.HeardIdent = cfg.Airframes.Station.Ident
+		api.HeardMinutes = cfg.Airframes.Station.Minutes
+		log.Info("following your own station", "ident", cfg.Airframes.Station.Ident, "id", cfg.Airframes.Station.ID, "window_minutes", cfg.Airframes.Station.Minutes)
 	}
 	if cfg.Backfill.Enabled {
 		if fi, err := os.Stat(cfg.Backfill.CacheDir); err != nil || !fi.IsDir() {

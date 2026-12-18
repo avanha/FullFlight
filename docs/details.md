@@ -300,6 +300,11 @@ request to adsb.lol carries it in the `X-API-Key` header, as in the example adsb
 key it refuses is answered 401, which pauses adsb.lol for an hour like any other refusal, so check the log for `adsb source refused us`.
 The key does not apply to the archive downloads for the backfill, which come from GitHub.
 
+If you have an airframes.io API key (feeders can ask for one; the account's tier sets the limits and how far back messages reach), put it in
+`config.yaml` as `airframes.api_key` and every request to airframes.io carries it as `Authorization: Bearer <key>`, as its authentication page
+describes. It answers without a key, so leaving it empty is fine. The key goes to airframes.io only and is dropped if a request is redirected to
+another host. A key it refuses shows in the log as `airframes.io: HTTP 401`. The polling and the 15 s floor on `station.refresh` are unchanged by a key.
+
 Every request to a service (the ADS-B sources, airframes.io, AeroDataBox) carries the User-Agent `FullFlight/<version> (personal
 flight tracker; +https://github.com/avanha/FullFlight)`. A build from a git checkout names its release (the tag, such as
 `v0.6.0`, or a pseudo-version after it); a build with no git information says `dev`. The weather imagery (RainViewer, NASA GIBS)
@@ -771,13 +776,14 @@ the aircraft its messages came from in the last 5, 10, 15 or 30 minutes (15 to b
 is, and every one listed at the left. It is laid out as the map page is: the **airframes** in a column on the left, and under them the
 **messages** of the one chosen (each folds away from its heading), the map beside them. It is off until the config names the station:
 
-    station:
-      ident: OV-KEIK-VDL     # its name on airframes.io; or id: 237407385 (its number), which skips one lookup
-      minutes: 15            # the window the page opens with
-      refresh: 30s           # least time between fetches while the page is open (at least 15s)
+    airframes:
+      station:
+        ident: OV-KEIK-VDL   # its name on airframes.io; or id: 237407385 (its number), which skips one lookup
+        minutes: 15          # the window the page opens with
+        refresh: 30s         # least time between fetches while the page is open (at least 15s)
 
 Any other station can be looked at the same way: `/heard.html?station=NAME` (the name as the Stations page has it, which the **live** link
-there uses), so that a refresh or a copied link keeps it. It needs no `station:` in the config. The other station is read only while
+there uses), so that a refresh or a copied link keeps it. It needs no station in the config. The other station is read only while
 someone has the page open (the page asks every thirty seconds, and not from a tab nobody is looking at): airframes.io is asked for its
 newest messages as it is for yours but no oftener than once a minute (yours is at `refresh`), and the aircraft's positions from the ADS-B sources. At most four other stations are held at once; one
 is let go after fifteen minutes with no page open on it, and a fifth is refused until then. The page says "the station" for these, and keeps its

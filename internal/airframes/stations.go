@@ -39,7 +39,7 @@ func (c *Client) Stations(ctx context.Context) ([]Station, error) {
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", c.UserAgent)
+	c.prepare(req)
 	hc := *c.HTTP
 	hc.Timeout = 2 * time.Minute // a few megabytes
 	resp, err := hc.Do(req)
@@ -85,7 +85,7 @@ func (c *Client) stationAt(ctx context.Context, path, what string) (*StationInfo
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", c.UserAgent)
+	c.prepare(req)
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
 		return nil, err

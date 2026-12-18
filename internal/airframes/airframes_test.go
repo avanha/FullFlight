@@ -88,3 +88,47 @@ func TestMessages(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 }
+
+// The API key goes with every request as a bearer token, with none when no key is set, and is not carried to another host by a redirect.
+func TestAPIKeyIsSentAsBearerToken(t *testing.T) {
+	var seen []string
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seen = append(seen, "other:"+r.Header.Get("Authorization"))
+		w.Write([]byte(`{"tail":"B-LRM"}`))
+	}))
+	defer other.Close()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/airframes/tail/MOVED" {
+			http.Redirect(w, r, other.URL+"/x", http.StatusFound)
+			return
+		}
+		seen = append(seen, "api:"+r.Header.Get("Authorization"))
+		if r.URL.Path == "/messages" || r.URL.Path == "/stations/ident/X" {
+			w.Write([]byte(`[]`))
+			return
+		}
+		w.Write([]byte(`{"tail":"B-LRM"}`))
+	}))
+	defer srv.Close()
+	c := NewClient()
+	c.BaseURL = srv.URL
+	ctx := context.Background()
+	c.ByTail(ctx, "B-LRM")
+	if len(seen) != 1 || seen[0] != "api:" {
+		t.Fatalf("with no key: %v", seen)
+	}
+	seen = nil
+	c.APIKey = "secret"
+	c.ByTail(ctx, "B-LRM")
+	c.ByHex(ctx, "780AB8")
+	c.SearchText(ctx, "UAL1")
+	c.StationByIdent(ctx, "X")
+	if want := "api:Bearer secret"; len(seen) != 4 || seen[0] != want || seen[1] != want || seen[2] != want || seen[3] != want {
+		t.Errorf("with a key: %v", seen)
+	}
+	seen = nil
+	c.ByTail(ctx, "MOVED")
+	if len(seen) != 1 || seen[0] != "other:" {
+		t.Errorf("after a redirect to another host: %v", seen)
+	}
+}

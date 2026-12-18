@@ -26,11 +26,31 @@ type Client struct {
 	BaseURL   string // default https://api.airframes.io/v1
 	HTTP      *http.Client
 	UserAgent string
+	// APIKey, if set, is sent as a bearer token with every request (airframes.io gives one to feeders, and the account's tier sets the
+	// limits and how far back messages reach). It answers without one, so leaving it empty is fine.
+	APIKey string
+}
+
+// prepare puts on a request what every request carries.
+func (c *Client) prepare(req *http.Request) {
+	req.Header.Set("User-Agent", c.UserAgent)
+	if c.APIKey != "" {
+		req.Header.Set("Authorization", "Bearer "+c.APIKey)
+	}
 }
 
 func NewClient() *Client {
-	return &Client{BaseURL: "https://api.airframes.io/v1", HTTP: &http.Client{Timeout: 15 * time.Second},
-		UserAgent: version.UserAgent()}
+	return &Client{BaseURL: "https://api.airframes.io/v1", UserAgent: version.UserAgent(), HTTP: &http.Client{Timeout: 15 * time.Second,
+		// a redirect to another host does not take the key with it (Go drops Authorization only for some of them)
+		CheckRedirect: func(req *http.Request, via []*http.Request) error {
+			if len(via) >= 10 {
+				return errors.New("stopped after 10 redirects")
+			}
+			if req.URL.Host != via[0].URL.Host {
+				req.Header.Del("Authorization")
+			}
+			return nil
+		}}}
 }
 
 // ByTail returns nil, nil if airframes.io does not know the registration.
@@ -48,7 +68,7 @@ func (c *Client) get(ctx context.Context, path string) (*Airframe, error) {
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", c.UserAgent)
+	c.prepare(req)
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
 		return nil, err

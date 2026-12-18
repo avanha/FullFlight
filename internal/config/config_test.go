@@ -104,17 +104,17 @@ func TestBackfillConfig(t *testing.T) {
 
 func TestStationIsOffUntilNamed(t *testing.T) {
 	c, err := load(t, "{}")
-	if err != nil || c.StationOn() || c.Station.Minutes != 15 || c.Station.Refresh != 30*time.Second {
-		t.Fatalf("%+v %v", c.Station, err)
+	if err != nil || c.StationOn() || c.Airframes.Station.Minutes != 15 || c.Airframes.Station.Refresh != 30*time.Second {
+		t.Fatalf("%+v %v", c.Airframes.Station, err)
 	}
-	c, err = load(t, "station: {ident: OV-KEIK-VDL, minutes: 10, refresh: 45s}")
-	if err != nil || !c.StationOn() || c.Station.Ident != "OV-KEIK-VDL" || c.Station.Minutes != 10 || c.Station.Refresh != 45*time.Second {
-		t.Fatalf("%+v %v", c.Station, err)
+	c, err = load(t, "airframes: {station: {ident: OV-KEIK-VDL, minutes: 10, refresh: 45s}}")
+	if err != nil || !c.StationOn() || c.Airframes.Station.Ident != "OV-KEIK-VDL" || c.Airframes.Station.Minutes != 10 || c.Airframes.Station.Refresh != 45*time.Second {
+		t.Fatalf("%+v %v", c.Airframes.Station, err)
 	}
-	if c, err = load(t, "station: {id: 237407385}"); err != nil || !c.StationOn() || c.Station.ID != 237407385 {
-		t.Fatalf("%+v %v", c.Station, err)
+	if c, err = load(t, "airframes: {station: {id: 237407385}}"); err != nil || !c.StationOn() || c.Airframes.Station.ID != 237407385 {
+		t.Fatalf("%+v %v", c.Airframes.Station, err)
 	}
-	for _, bad := range []string{"station: {minutes: 20}", "station: {refresh: 5s}", "station: {id: -1}"} {
+	for _, bad := range []string{"airframes: {station: {minutes: 20}}", "airframes: {station: {refresh: 5s}}", "airframes: {station: {id: -1}}"} {
 		if _, err := load(t, bad); err == nil {
 			t.Errorf("%s was accepted", bad)
 		}

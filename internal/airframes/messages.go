@@ -117,7 +117,7 @@ func (c *Client) messages(ctx context.Context, q url.Values) ([]Message, error) 
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", c.UserAgent)
+	c.prepare(req)
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
 		return nil, err

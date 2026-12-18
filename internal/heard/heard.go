@@ -371,7 +371,7 @@ func (t *Tracker) learnStation(ctx context.Context, now time.Time) error {
 	case t.Ident != "":
 		info, err = t.Source.StationByIdent(ctx, t.Ident)
 	default:
-		return errors.New("no station is set: put station.ident or station.id in the config")
+		return errors.New("no station is set: put airframes.station.ident or airframes.station.id in the config")
 	}
 	t.mu.Lock()
 	defer t.mu.Unlock()
