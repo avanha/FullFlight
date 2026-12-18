@@ -805,8 +805,12 @@ highlightGroup = null;
     const uplink = {id: 8803, t: sent, kind: 'route_uplink', summary: 'Route sent to the aircraft: 3 points KYLLE \u2192 SIGNE', raw: '- #MDPOS/RF..', label: 'H1', rx_count: 1, route_info: true};
     planData.push({id: 8803, ids: [8803], t: sent, kind: 'route', detail: 'route sent to the aircraft', points: [
       {name: 'KYLLE', lat: 43.4, lon: -126.6, kind: 'fix'}, {name: 'KAMPR', lat: 40.7, lon: -109, kind: 'fix'}, {name: 'SIGNE', lat: 39.5, lon: -104.9, kind: 'fix'}], missing: []});
+    // and so is the route ahead with the times the aircraft predicts
+    const profile = {id: 8804, t: sent, kind: 'route_profile', summary: 'Predicted route ahead: 3 points, to 33.435N 112.012W at 05:45:00Z', raw: 'IDL0,..', label: 'H1', rx_count: 1, route_info: true};
+    planData.push({id: 8804, ids: [8804], t: sent, kind: 'profile', detail: 'route ahead with the times and altitudes the aircraft predicts', points: [
+      {name: '05:09:59Z 36000 ft', lat: 35.48, lon: -108.87, kind: 'given'}, {name: '05:17:59Z 36000 ft', lat: 34.84, lon: -109.69, kind: 'given'}, {name: '05:45:00Z 1190 ft', lat: 33.43, lon: -112.01, kind: 'given'}], missing: []});
     const keep = msgs.slice();
-    msgs.splice(0, msgs.length, winds, plain, uplink);
+    msgs.splice(0, msgs.length, winds, plain, uplink, profile);
     await t.showTrack(t.watches()[0], false);
     const chip = id => t.rows.get(id).children.find(c => c.className === 'routechip');
     assert.ok(chip(8801) && /select it to draw/.test(chip(8801).title), 'the message with a route is marked');
@@ -822,6 +826,10 @@ highlightGroup = null;
     t.pickMessage(8803); await wait();
     assert.ok(highlight.items.some(l => l.ll && l.ll.length === 3 && l.o.color === '#1971c2'), 'a route sent to the aircraft is drawn too');
     assert.ok(highlight.items.filter(l => l.tooltip).some(l => /route sent to the aircraft/.test(JSON.stringify(l.tooltip))), 'and says what it is');
+    t.pickMessage(8804); await wait();
+    assert.ok(highlight.items.some(l => l.ll && l.ll.length === 3 && l.o.color === '#1971c2'), 'the predicted route is drawn too');
+    assert.ok(highlight.items.filter(l => l.tooltip).some(l => /05:17:59Z 36000 ft/.test(JSON.stringify(l.tooltip))), 'with the time and height of each point');
+    assert.strictEqual(t.planGroup.items.length, 0, 'and is not the flight\'s plan');
     t.pickMessage(8802); await wait();
     assert.ok(!highlight.items.some(l => l.ll && l.ll.length === 3), 'selecting another message takes it away');
     msgs.splice(0, msgs.length, ...keep); planData.length = 0;

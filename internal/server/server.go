@@ -1425,12 +1425,12 @@ func (s *Server) osmTile(w http.ResponseWriter, r *http.Request) {
 	s.Tiles.Serve(w, r, z, x, y)
 }
 
-// carriesRoute says whether a message holds a route, apart from where the aircraft is: a flight plan or clearance, a route sent to the aircraft, a request for winds
+// carriesRoute says whether a message holds a route, apart from where the aircraft is: a flight plan or clearance, a route sent to the aircraft, the route ahead with predicted times, a request for winds
 // along a route, a report that lists the fixes it will reach (ADS-C) or names the ones ahead, or an FMS report with its plan. The page marks
 // these in the list and draws the route when one is selected.
 func carriesRoute(m store.Message) bool {
 	switch m.Kind {
-	case "flight_plan", "oceanic_clearance", "departure_clearance", "route_uplink":
+	case "flight_plan", "oceanic_clearance", "departure_clearance", "route_uplink", "route_profile":
 		return true
 	case "wind_forecast":
 		return strings.Contains(m.Decoded, `"what":"request"`) && strings.Contains(m.Decoded, `"route":["`)

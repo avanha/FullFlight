@@ -1407,7 +1407,7 @@ const planIsForFlight = (p, chosen) => {
 function choosePlan(plans, chosen, nowMs = Date.now()) {
   const lo = chosen ? chosen.startMs - 12 * 3600000 : nowMs - 48 * 3600000;
   const hi = chosen ? chosen.endMs + FLIGHT_TOL : nowMs + 5 * 60000;
-  const ok = (plans || []).filter(p => { const t = Date.parse(p.t); return !isClearance(p) && p.kind !== 'winds' && p.kind !== 'route' && t >= lo && t <= hi && p.points && p.points.length >= 2 && planIsForFlight(p, chosen); });
+  const ok = (plans || []).filter(p => { const t = Date.parse(p.t); return !isClearance(p) && p.kind !== 'winds' && p.kind !== 'route' && p.kind !== 'profile' && t >= lo && t <= hi && p.points && p.points.length >= 2 && planIsForFlight(p, chosen); });
   return ok.length ? ok[ok.length - 1] : null;
 }
 
@@ -2216,7 +2216,7 @@ let lastPlans = [];   // the plans, clearances and wind-request routes of the ai
 function drawMessageRoute(m, group) {
   const p = m && m.route_info ? lastPlans.find(x => x.ids && x.ids.includes(m.id)) : null;
   if (!p || !p.points || p.points.length < 2) return;
-  const named = p.kind === 'winds' || p.kind === 'route';   // the route a request for winds names, or one sent to the aircraft: never the filed plan
+  const named = p.kind === 'winds' || p.kind === 'route' || p.kind === 'profile';   // the route a request for winds names, one sent to the aircraft, or its predicted route: never the filed plan
   const color = p.kind === 'clearance' ? CLEARANCE_COLOR : p.kind === 'pdc' ? PDC_COLOR : named ? WINDS_COLOR : PLAN_COLOR;
   L.polyline(p.points.map(q => ll(q.lat, q.lon)), {color, weight: 3, dashArray: named ? '3 6' : '8 6', opacity: .85, interactive: false}).addTo(group);
   const what = named ? p.detail : p.kind === 'clearance' ? 'oceanic clearance' : p.kind === 'pdc' ? 'pre-departure clearance' : `planned route ${p.from || ''} \u2192 ${p.to || ''}`;

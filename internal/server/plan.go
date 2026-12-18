@@ -24,7 +24,7 @@ type planJSON struct {
 	ToName   string             `json:"to_name,omitempty"`
 	Points   []flightplan.Point `json:"points"`
 	Missing  []string           `json:"missing,omitempty"` // fixes whose position we could not find
-	Kind     string             `json:"kind,omitempty"`    // "clearance": an oceanic clearance, the route over the ocean only, not a flight plan; "pdc": a pre-departure clearance; "winds": the route a request for winds names; "route": a route sent to the aircraft
+	Kind     string             `json:"kind,omitempty"`    // "clearance": an oceanic clearance, the route over the ocean only, not a flight plan; "pdc": a pre-departure clearance; "winds": the route a request for winds names; "route": a route sent to the aircraft; "profile": the route ahead with the times and altitudes the aircraft predicts
 	Detail   string             `json:"detail,omitempty"`  // a clearance's track, level and entry
 	IDs      []int64            `json:"ids,omitempty"`     // every message that sent it (a plan is sent again, and heard by more than one station)
 }
@@ -135,6 +135,41 @@ func (s *Server) plans(w http.ResponseWriter, r *http.Request) {
 			}
 			seen[key] = len(out)
 			out = append(out, planJSON{ID: m.ID, T: at, Callsign: c.Callsign, From: c.Origin, To: c.Dest, Points: pts, Missing: missing, Kind: "pdc", Detail: detail, IDs: []int64{m.ID}})
+			continue
+		}
+		if m.Kind == "route_profile" {
+			// The points come with their coordinates, so there is nothing to look up; each is named by when and how high the aircraft expects to be.
+			var d struct {
+				Fields struct {
+					Profile *decoder.Profile `json:"profile"`
+				} `json:"fields"`
+			}
+			if json.Unmarshal([]byte(m.Decoded), &d) != nil || d.Fields.Profile == nil {
+				continue
+			}
+			var pts []flightplan.Point
+			key := "profile|"
+			for _, q := range d.Fields.Profile.Points {
+				var name []string
+				if len(q.Time) == 6 {
+					name = append(name, q.Time[:2]+":"+q.Time[2:4]+":"+q.Time[4:]+"Z")
+				}
+				if q.AltFt != nil {
+					name = append(name, fmt.Sprintf("%.0f ft", *q.AltFt))
+				}
+				pts = append(pts, flightplan.Point{Name: strings.Join(name, " "), Lat: q.Lat, Lon: q.Lon, Kind: "given"})
+				key += fmt.Sprintf("%.4f,%.4f ", q.Lat, q.Lon)
+			}
+			if len(pts) < 2 {
+				continue
+			}
+			if k, dup := seen[key]; dup {
+				out[k].T, out[k].ID = m.T, m.ID
+				out[k].IDs = append(out[k].IDs, m.ID)
+				continue
+			}
+			seen[key] = len(out)
+			out = append(out, planJSON{ID: m.ID, T: m.T, Points: pts, Kind: "profile", Detail: "route ahead with the times and altitudes the aircraft predicts", IDs: []int64{m.ID}})
 			continue
 		}
 		if m.Kind == "wind_forecast" || m.Kind == "route_uplink" {

@@ -1733,3 +1733,36 @@ func TestWindRequestLastBlockOnly(t *testing.T) {
 		t.Errorf("two names read as a request")
 	}
 }
+
+// Southwest's `IDL0` message: the rest of the route as coordinates, altitudes in tens of feet and the times the aircraft expects to reach each point
+// (N8707P, KDEN→KPHX; the fix 71 nm ahead at 05:09:59Z is where the track put it ten minutes on). The last point is the destination at its elevation.
+func TestRouteProfile(t *testing.T) {
+	const full = "IDL0,R,1673,N38007W105467.0,R,1820,N35286W108524,3600,050959.0,,,N34502W109416,3600,051759.0,R,1485,N34425W109514,3600,051935.9,,,N33264W111595,119,054527.1,,,N33261W112007:1100/PR1298,238,360,93,,44,65,308051,M60,180,P0,P0CC8E"
+	r, err := Decode(Message{Label: "H1", Dir: Downlink, Text: full})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, _ := r.Fields["profile"].(Profile)
+	if r.Kind != KindProfile || len(p.Points) != 6 {
+		t.Fatalf("%v, %d points", r.Kind, len(p.Points))
+	}
+	if p.Points[0].AltFt != nil || p.Points[0].Time != "" || p.Points[1].Time != "050959" || *p.Points[1].AltFt != 36000 || *p.Points[4].AltFt != 1190 {
+		t.Errorf("points %+v", p.Points)
+	}
+	if last := p.Points[5]; last.AltFt != nil || math.Abs(last.Lat-33.4350) > 0.001 || math.Abs(last.Lon+112.0117) > 0.001 {
+		t.Errorf("last %+v", last)
+	}
+	// blocks that each begin with the header again, one inside a number, and a message cut off in the middle of a point
+	r, _ = Decode(Message{Label: "H1", Dir: Downlink, Text: "#M1BIDL0,,,N35323W106571.0,,,N35135W107109,3600,051909.9,,,N32332W109042,3600,054403.B,,,N32221W109118,3024,054544.0,R,685,N32162W109158,2800,054637.A,,,N32159W109185,2800,054654.0,R,1604,N32127W109423,2100,054#M1B951.A,,,N32117W109551,2100,055130.C"})
+	if p, _ = r.Fields["profile"].(Profile); r.Kind != KindProfile || len(p.Points) != 8 || p.Points[7].Time != "055130" || p.Points[6].Time != "054951" {
+		t.Errorf("%v %+v", r.Kind, p.Points)
+	}
+	r, _ = Decode(Message{Label: "H1", Dir: Downlink, Text: "IDL0,R,1673,N38007W105467.0,R,1820,N35286W108524,3600,050959.0,,,N34502W109416,3600,051759.0,R,1485,N34425W109514,3600,051935.9,,,N34330W110168,3600,052255.0,,,N34296W110256,3300,052404.A,,,N34292W110268,33"})
+	if p, _ = r.Fields["profile"].(Profile); r.Kind != KindProfile || len(p.Points) != 7 || p.Points[6].AltFt != nil {
+		t.Errorf("%v, %d points", r.Kind, len(p.Points))
+	}
+	// a later block, heard without the first, is not a route
+	if r, _ = Decode(Message{Label: "H1", Dir: Downlink, Text: "386W111365,889,053800.0,,,N33336W111407,708,053935.0,R,290,N33281W111453,510,054120.0"}); r.Kind == KindProfile {
+		t.Error("a block without the header was read")
+	}
+}
